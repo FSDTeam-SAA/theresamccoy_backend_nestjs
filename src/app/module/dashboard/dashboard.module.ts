@@ -1,3 +1,7 @@
+import { CourseModule } from '../course/course.module';
+import { ApplicationFormModule } from '../application/application-form.module';
+import { SupportModule } from '../support/support.module';
+import { EngagementModule } from '../engagement/engagement.module';
 import { Module } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
 import { DashboardController } from './dashboard.controller';
@@ -43,6 +47,10 @@ import { Request, RequestSchema } from '../request/entities/request.entity';
 
 @Module({
   imports: [
+    CourseModule,
+    ApplicationFormModule,
+    SupportModule,
+    EngagementModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: Payment.name, schema: PaymentSchema },

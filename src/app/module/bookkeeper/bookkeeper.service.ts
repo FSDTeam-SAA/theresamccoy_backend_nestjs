@@ -24,8 +24,8 @@ import {
   CreateExperienceDto,
 } from './dto/create-bookkeeper.dto';
 
-import { UpdateBookkeeperDto } from './dto/update-bookkeeper.dto';
 import { UpdateMyBookkeeperProfileDto } from './dto/bookkeeper-profile.dto';
+import { UpdateBookkeeperDto } from './dto/update-bookkeeper.dto';
 
 import { fileUpload } from 'src/app/helpers/fileUploder';
 import {
@@ -48,6 +48,13 @@ export class BookkeeperService {
 
     private readonly aiService: AiService,
   ) {}
+
+  async assertOwner(id: string, actor: { id: string; role: string }) {
+    const profile = await this.bookkeeperModel.findById(id);
+    if (!profile) throw new HttpException('Bookkeeper not found', 404);
+    if (actor.role !== 'admin' && String(profile.userId) !== actor.id)
+      throw new HttpException('Forbidden', 403);
+  }
 
   // Step 1 - Personal Information
 
@@ -195,12 +202,14 @@ export class BookkeeperService {
   async getAllBookkeepers(
     params: IFilterParams,
     options: IOptions,
-    requesterRole?: string,
+    requesterRoleOrAdmin?: string | boolean,
   ) {
     const { limit, page, skip, sortBy, sortOrder } = paginationHelper(options);
+    const isAdmin =
+      requesterRoleOrAdmin === 'admin' || requesterRoleOrAdmin === true;
 
     const extraConditions: Record<string, unknown> = {};
-    if (requesterRole !== 'admin') {
+    if (!isAdmin) {
       extraConditions.status = BookkeeperStatus.APPROVED;
     }
 
@@ -213,7 +222,7 @@ export class BookkeeperService {
         'phoneNumber',
         'city',
         'state',
-        ...(requesterRole === 'admin' ? ['status'] : []),
+        ...(isAdmin ? ['status'] : []),
       ],
       extraConditions,
     );
@@ -241,7 +250,10 @@ export class BookkeeperService {
   // Get Single - সব data একসাথে
 
   async getSingleBookkeeper(id: string) {
-    const bookkeeper = await this.bookkeeperModel.findById(id);
+    const bookkeeper = await this.bookkeeperModel.findOne({
+      _id: id,
+      status: BookkeeperStatus.APPROVED,
+    });
 
     if (!bookkeeper) {
       throw new HttpException('Bookkeeper not found', HttpStatus.NOT_FOUND);
@@ -272,7 +284,7 @@ export class BookkeeperService {
           rejectionReason:
             status === BookkeeperStatus.REJECTED
               ? rejectionReason?.trim()
-              : undefined,
+              : null,
         },
       },
       { new: true, runValidators: true },
@@ -304,11 +316,13 @@ export class BookkeeperService {
     userId: string,
     dto: UpdateMyBookkeeperProfileDto,
     files?: {
+      uploadResume?: Express.Multer.File[];
+      coverLetter?: Express.Multer.File[];
+      uploadCoverLetter?: Express.Multer.File[];
+      certificationFiles?: Express.Multer.File[];
+      certificateDocuments?: Express.Multer.File[];
       profilePicture?: Express.Multer.File[];
       portfolioFiles?: Express.Multer.File[];
-      uploadResume?: Express.Multer.File[];
-      uploadCoverLetter?: Express.Multer.File[];
-      certificateDocuments?: Express.Multer.File[];
     },
   ) {
     const bookkeeper = await this.bookkeeperModel.findOne({ userId });
@@ -323,55 +337,76 @@ export class BookkeeperService {
     delete updateData.profilePicture;
     delete updateData.portfolioFiles;
     delete updateData.uploadResume;
+    delete updateData.coverLetter;
     delete updateData.uploadCoverLetter;
+    delete updateData.certificationFiles;
     delete updateData.certificateDocuments;
 
-    const profilePicture = files?.profilePicture?.[0];
-    if (profilePicture) {
-      if (!profilePicture.mimetype.startsWith('image/')) {
-        throw new HttpException(
-          'Profile picture must be an image',
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-      updateData.profilePicture = (
-        await fileUpload.uploadToS3(profilePicture)
-      ).url;
-    }
+    // Validate all file groups before any remote uploads or database writes.
+    const resume = files?.uploadResume?.[0];
+    const cover = files?.coverLetter?.[0] ?? files?.uploadCoverLetter?.[0];
+    const certificateFiles = files?.certificationFiles?.length
+      ? files.certificationFiles
+      : (files?.certificateDocuments ?? []);
+    const pdfFiles = [
+      resume,
+      cover,
+      ...certificateFiles,
+      ...(files?.portfolioFiles ?? []),
+    ].filter((file): file is Express.Multer.File => !!file);
 
-    const resumeFile = files?.uploadResume?.[0];
-    if (resumeFile) {
-      updateData.uploadResume = (await fileUpload.uploadToS3(resumeFile)).url;
-    }
-
-    const coverLetterFile = files?.uploadCoverLetter?.[0];
-    if (coverLetterFile) {
-      updateData.uploadCoverLetter = (
-        await fileUpload.uploadToS3(coverLetterFile)
-      ).url;
-    }
-
-    const uploadedCertDocs = files?.certificateDocuments ?? [];
-    if (uploadedCertDocs.length && !dto.certifications) {
+    if (pdfFiles.some((file) => file.mimetype !== 'application/pdf')) {
       throw new HttpException(
-        'Certifications JSON is required when certificate documents are uploaded',
+        'Resume, cover letter, certification and portfolio files must be PDF',
         HttpStatus.BAD_REQUEST,
       );
     }
+    if (certificateFiles.length > (dto.certifications?.length ?? 0)) {
+      throw new HttpException(
+        'Each certification file needs a matching certifications JSON item',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if ((files?.portfolioFiles?.length ?? 0) > (dto.portfolio?.length ?? 0)) {
+      throw new HttpException(
+        'Each portfolio file needs a matching portfolio JSON item',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (
+      files?.profilePicture?.[0] &&
+      !files.profilePicture[0].mimetype.startsWith('image/')
+    ) {
+      throw new HttpException(
+        'Profile picture must be an image',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (files?.profilePicture?.[0]) {
+      updateData.profilePicture = (
+        await fileUpload.uploadToS3(files.profilePicture[0])
+      ).url;
+    }
+    if (resume) {
+      updateData.uploadResume = (await fileUpload.uploadToS3(resume)).url;
+    }
+    if (cover) {
+      const coverUrl = (await fileUpload.uploadToS3(cover)).url;
+      updateData.coverLetterUrl = coverUrl;
+      updateData.uploadCoverLetter = coverUrl;
+    }
     if (dto.certifications) {
-      if (uploadedCertDocs.length > dto.certifications.length) {
-        throw new HttpException(
-          'Each certificate document must have a matching certification item',
-          HttpStatus.BAD_REQUEST,
-        );
-      }
       updateData.certifications = await Promise.all(
-        dto.certifications.map(async (item, index) => ({
-          ...item,
-          documentUrl: uploadedCertDocs[index]
-            ? (await fileUpload.uploadToS3(uploadedCertDocs[index])).url
-            : item.documentUrl,
-        })),
+        dto.certifications.map(async (item, index) => {
+          const uploadedUrl = certificateFiles[index]
+            ? (await fileUpload.uploadToS3(certificateFiles[index])).url
+            : undefined;
+          return {
+            ...item,
+            fileUrl: uploadedUrl ?? item.fileUrl ?? item.documentUrl,
+            documentUrl: uploadedUrl ?? item.documentUrl ?? item.fileUrl,
+          };
+        }),
       );
     }
 
@@ -439,6 +474,54 @@ export class BookkeeperService {
       'userId',
       'firstName lastName email phoneNumber profilePicture',
     );
+  }
+
+  async submitApplication(userId: string) {
+    const profile = await this.bookkeeperModel.findOne({ userId });
+    if (!profile) {
+      throw new HttpException(
+        'Create a bookkeeper profile first',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const missing: string[] = [];
+    if (!profile.uploadResume) missing.push('uploadResume');
+    if (!profile.skills?.length) missing.push('skills');
+    if (profile.yearsOfExperience == null) missing.push('yearsOfExperience');
+    if (!profile.educationalQualification?.trim())
+      missing.push('educationalQualification');
+    if (missing.length) {
+      throw new HttpException(
+        'Complete required fields: ' + missing.join(', '),
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const submitted = await this.bookkeeperModel.findOneAndUpdate(
+      {
+        _id: profile._id,
+        userId,
+        $or: [
+          { applicationStatus: { $ne: 'submitted' } },
+          { status: BookkeeperStatus.REJECTED },
+        ],
+      },
+      {
+        $set: {
+          applicationStatus: 'submitted',
+          applicationSubmittedAt: new Date(),
+          status: BookkeeperStatus.PENDING,
+        },
+        $unset: { rejectionReason: '', reviewedBy: '', reviewedAt: '' },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!submitted) {
+      throw new HttpException(
+        'Application is already submitted',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return submitted;
   }
 
   // Update - সব section এক method দিয়ে

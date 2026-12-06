@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import AuthGuard from '../../middlewares/auth.guard';
 import {
+  ReadMessagesDto,
   CreateEngagementDto,
   DeclineEngagementDto,
   SendMessageDto,
@@ -41,7 +42,7 @@ export class EngagementController {
     summary: 'Get unified chat inbox threads for the Messages page',
   })
   @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
-  inbox(@Req() req: Request) {
+  inboxMessages(@Req() req: Request) {
     return this.service.getMessagesInbox(req.user!);
   }
   @Get('support/messages')
@@ -63,6 +64,26 @@ export class EngagementController {
     @Query('userId') userId?: string,
   ) {
     return this.service.sendSupportMessage(req.user!, dto.text, userId);
+  }
+  @Get('inbox/me')
+  @UseGuards(AuthGuard('business', 'bookkeeper'))
+  @ApiOperation({
+    summary: 'Message threads, latest previews and unread counts',
+  })
+  async inbox(@Req() req: Request) {
+    return { data: await this.service.inbox(req.user!) };
+  }
+
+  @Patch(':id/messages/read')
+  @UseGuards(AuthGuard('business', 'bookkeeper'))
+  async read(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto: ReadMessagesDto,
+  ) {
+    return {
+      data: await this.service.markMessagesRead(id, req.user!, dto.through),
+    };
   }
   @Get(':id')
   @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))

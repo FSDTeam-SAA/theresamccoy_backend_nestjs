@@ -79,9 +79,11 @@ export class BookkeeperController {
   @UseGuards(AuthGuard('bookkeeper', 'admin'))
   @HttpCode(HttpStatus.CREATED)
   async createExperience(
+    @Req() req: Request,
     @Param('id') bookkeeperId: string,
     @Body() createExperienceDto: CreateExperienceDto,
   ) {
+    await this.bookkeeperService.assertOwner(bookkeeperId, req.user!);
     const result = await this.bookkeeperService.createExperience(
       bookkeeperId,
       createExperienceDto,
@@ -98,9 +100,11 @@ export class BookkeeperController {
   @UseGuards(AuthGuard('bookkeeper', 'admin'))
   @HttpCode(HttpStatus.CREATED)
   async createSkills(
+    @Req() req: Request,
     @Param('id') bookkeeperId: string,
     @Body() createSkillsDto: CreateBookkeeperSkillsDto,
   ) {
+    await this.bookkeeperService.assertOwner(bookkeeperId, req.user!);
     const result = await this.bookkeeperService.createSkills(
       bookkeeperId,
       createSkillsDto,
@@ -127,6 +131,7 @@ export class BookkeeperController {
   )
   @HttpCode(HttpStatus.CREATED)
   async createAssessment(
+    @Req() req: Request,
     @Param('id') bookkeeperId: string,
     @Body() createAssessmentDto: CreateBookkeeperAssessmentDto,
     @UploadedFiles()
@@ -135,6 +140,7 @@ export class BookkeeperController {
       uploadAssessment?: Express.Multer.File[];
     },
   ) {
+    await this.bookkeeperService.assertOwner(bookkeeperId, req.user!);
     const result = await this.bookkeeperService.createAssessment(
       bookkeeperId,
       createAssessmentDto,
@@ -152,9 +158,11 @@ export class BookkeeperController {
   @UseGuards(AuthGuard('bookkeeper', 'admin'))
   @HttpCode(HttpStatus.CREATED)
   async createAvailability(
+    @Req() req: Request,
     @Param('id') bookkeeperId: string,
     @Body() createAvailabilityDto: CreateBookkeeperAvailabilityDto,
   ) {
+    await this.bookkeeperService.assertOwner(bookkeeperId, req.user!);
     const result = await this.bookkeeperService.createAvailability(
       bookkeeperId,
       createAvailabilityDto,
@@ -262,6 +270,21 @@ export class BookkeeperController {
     }
   }
 
+  @Get('admin/all')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('admin'))
+  @ApiOperation({
+    summary: 'Admin list including pending and rejected profiles',
+  })
+  async adminList(@Req() req: Request) {
+    const result = await this.bookkeeperService.getAllBookkeepers(
+      pick(req.query, ['searchTerm', 'status']),
+      pick(req.query, ['page', 'limit', 'sortBy', 'sortOrder']),
+      'admin',
+    );
+    return { data: result.data, meta: result.meta };
+  }
+
   @Get('profile/me')
   @ApiOperation({
     summary: 'Get the authenticated bookkeeper Profile & Skills page data',
@@ -310,10 +333,12 @@ export class BookkeeperController {
     FileFieldsInterceptor(
       [
         { name: 'profilePicture', maxCount: 1 },
-        { name: 'portfolioFiles', maxCount: 10 },
         { name: 'uploadResume', maxCount: 1 },
+        { name: 'coverLetter', maxCount: 1 },
         { name: 'uploadCoverLetter', maxCount: 1 },
+        { name: 'certificationFiles', maxCount: 10 },
         { name: 'certificateDocuments', maxCount: 20 },
+        { name: 'portfolioFiles', maxCount: 10 },
       ],
       fileUpload.uploadConfig,
     ),
@@ -324,11 +349,13 @@ export class BookkeeperController {
     @Body() dto: UpdateMyBookkeeperProfileDto,
     @UploadedFiles()
     files?: {
+      uploadResume?: Express.Multer.File[];
+      coverLetter?: Express.Multer.File[];
+      uploadCoverLetter?: Express.Multer.File[];
+      certificationFiles?: Express.Multer.File[];
+      certificateDocuments?: Express.Multer.File[];
       profilePicture?: Express.Multer.File[];
       portfolioFiles?: Express.Multer.File[];
-      uploadResume?: Express.Multer.File[];
-      uploadCoverLetter?: Express.Multer.File[];
-      certificateDocuments?: Express.Multer.File[];
     },
   ) {
     const result = await this.bookkeeperService.updateMyProfile(
@@ -369,6 +396,21 @@ export class BookkeeperController {
     return {
       message: 'CV refined successfully',
       data,
+    };
+  }
+
+  @Post('profile/me/application/submit')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @ApiOperation({
+    summary: 'Submit saved bookkeeper application for admin review',
+    description:
+      'Save profile first. Requires a PDF resume, skills, yearsOfExperience and educationalQualification. A pending submission cannot be submitted twice.',
+  })
+  async submitApplication(@Req() req: Request) {
+    return {
+      message: 'Application submitted for review',
+      data: await this.bookkeeperService.submitApplication(req.user!.id),
     };
   }
 
@@ -433,6 +475,7 @@ export class BookkeeperController {
   )
   @HttpCode(HttpStatus.OK)
   async updateByBookkeeper(
+    @Req() req: Request,
     @Param('id') id: string,
     @Body() updateBookkeeperDto: UpdateBookkeeperDto,
     @UploadedFiles()
@@ -441,6 +484,7 @@ export class BookkeeperController {
       uploadAssessment?: Express.Multer.File[];
     },
   ) {
+    await this.bookkeeperService.assertOwner(id, req.user!);
     const result = await this.bookkeeperService.updateBookkeeper(
       id,
       updateBookkeeperDto,
@@ -459,7 +503,8 @@ export class BookkeeperController {
   @ApiBearerAuth('access-token')
   @UseGuards(AuthGuard('bookkeeper', 'admin'))
   @HttpCode(HttpStatus.OK)
-  async removeByBookkeeper(@Param('id') id: string) {
+  async removeByBookkeeper(@Req() req: Request, @Param('id') id: string) {
+    await this.bookkeeperService.assertOwner(id, req.user!);
     const result = await this.bookkeeperService.removeBookkeeper(id);
     return {
       message: 'Bookkeeper deleted successfully',

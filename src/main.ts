@@ -1,15 +1,17 @@
+import { setupApiDocumentation } from './app/swagger/document';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
 import { ValidationPipe } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import dotenv from 'dotenv';
 import { UtilsInterceptor } from './app/utils/utils.interceptor';
 import { GlobalExceptionFilter } from './app/middlewares/globalErrors.filter';
 import config from './app/config';
+import { validateProductionEnvironment } from './app/config/validate-production';
 dotenv.config();
 
 async function bootstrap() {
+  validateProductionEnvironment(process.env);
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn'],
     rawBody: true,
@@ -17,7 +19,10 @@ async function bootstrap() {
 
   app.use(cookieParser());
   app.enableCors({
-    origin: config.corsOrigin === '*' ? true : config.corsOrigin,
+    origin:
+      config.corsOrigin === '*'
+        ? true
+        : config.corsOrigin.split(',').map((origin) => origin.trim()),
     credentials: true,
   });
 
@@ -35,32 +40,14 @@ async function bootstrap() {
   const httpAdapterHost = app.get(HttpAdapterHost);
   app.useGlobalFilters(new GlobalExceptionFilter(httpAdapterHost));
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle(`${config.appName} API`)
-    .setDescription(`${config.appName} API Documentation`)
-    .setVersion('1.0')
-    .addTag(`${config.appName} API`)
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        name: 'Authorization',
-        description: 'Enter your JWT token',
-        in: 'header',
-      },
-      'access-token',
-    )
-    .build();
-
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document, {
-    swaggerOptions: { persistAuthorization: true },
-  });
+  setupApiDocumentation(app);
 
   await app.listen(config.port, () => {
     console.log(`Server is running on http://localhost:${config.port}`);
     console.log(`Swagger: http://localhost:${config.port}/api/docs`);
   });
 }
-bootstrap().catch(console.error);
+bootstrap().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

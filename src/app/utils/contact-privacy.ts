@@ -9,10 +9,16 @@ const privateFields = new Set([
   'website',
   'linkedInProfile',
   'uploadResume',
+  'coverLetterUrl',
   'uploadAssessment',
 ]);
 const secretFields = new Set([
   'password',
+  'tokenVersion',
+  'otpSentAt',
+  'resetTokenHash',
+  'resetTokenExpiry',
+  'otpAttempts',
   'otp',
   'otpExpiry',
   'verifiedForget',

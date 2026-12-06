@@ -165,7 +165,7 @@ Save `data._id` (`bookkeeperId`) returned from Step 1 for Steps 2–5:
 | **Mark Lesson Complete** | `POST /api/v1/course/:courseId/lesson/:lessonId/complete` | `bookkeeper` | Sequential (earlier lessons must be completed first) |
 | **Load Lesson `My Notes`** (Image 7) | `GET /api/v1/course/:courseId/lesson/:lessonId/note` | `bookkeeper` | Returns `{ lessonId, note, updatedAt }` |
 | **Save Lesson `My Notes`** (Image 7) | `PUT /api/v1/course/:courseId/lesson/:lessonId/note` | `bookkeeper` | JSON: `{ note }` |
-| **Submit Quiz (`Take Quiz`)** (Image 7–8) | `POST /api/v1/course/:courseId/lesson/:lessonId/quiz/submit` | `bookkeeper` | JSON: `{ answers: [{ quizId, selectedOption }] }` → returns `{ score, correctAnswers, totalQuestions, results }` |
+| **Submit Quiz (`Take Quiz`)** (Image 7–8) | `POST /api/v1/course/:courseId/lesson/:lessonId/quiz/submit` | `bookkeeper` | JSON: `{ answers: [{ quizId, answer }] }` (pass threshold 80%; also `GET /api/v1/course/:courseId/quiz-attempts/me`) |
 | **Upload Assignment** (Image 8–9) | `POST /api/v1/course/:courseId/lesson/:lessonId/assignment` | `bookkeeper` | `multipart/form-data` with field `file` |
 | **My Assignment Submissions** | `GET /api/v1/course/:courseId/submissions/me` | `bookkeeper` | — |
 

@@ -1,3 +1,4 @@
+import type { Request } from 'express';
 import {
   Controller,
   Get,
@@ -7,7 +8,6 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
 import { DashboardService } from './dashboard.service';
 import {
   ApiBearerAuth,
@@ -21,6 +21,16 @@ import AuthGuard from 'src/app/middlewares/auth.guard';
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
+
+  @Get('me')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('business', 'bookkeeper'))
+  @ApiOperation({
+    summary: 'My dashboard: profile, contracts, training and unread messages',
+  })
+  async myOverview(@Req() req: Request) {
+    return { data: await this.dashboardService.myOverview(req.user!) };
+  }
 
   @Get('overview')
   @ApiOperation({

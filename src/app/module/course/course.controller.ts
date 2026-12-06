@@ -1,3 +1,7 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call */
+import { ReviewAssignmentDto } from './dto/review-assignment.dto';
+import { SubmitQuizDto } from './dto/submit-quiz.dto';
+import pick from '../../helpers/pick';
 import {
   Body,
   Controller,
@@ -26,6 +30,7 @@ import {
   ApiConsumes,
   ApiOperation,
   ApiTags,
+  ApiQuery,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { fileUpload } from 'src/app/helpers/fileUploder';
@@ -90,15 +95,37 @@ export class CourseController {
     summary: 'Get all courses with pagination and search',
   })
   @ApiBearerAuth('access-token')
-  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper', 'user'))
+  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
   @HttpCode(HttpStatus.OK)
+  @ApiQuery({ name: 'searchTerm', required: false, type: String })
+  @ApiQuery({ name: 'name', required: false, type: String })
+  @ApiQuery({
+    name: 'level',
+    required: false,
+    enum: ['beginner', 'intermediate', 'advanced'],
+  })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['draft', 'published'],
+    description: 'Only admin can see drafts',
+  })
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
+  @ApiQuery({
+    name: 'sortBy',
+    required: false,
+    type: String,
+    example: 'createdAt',
+  })
+  @ApiQuery({ name: 'sortOrder', required: false, enum: ['asc', 'desc'] })
   async getAllCourse(
     @Req() req: Request,
     @Query() params: IFilterParams,
     @Query() options: IOptions,
   ) {
     const result = await this.courseService.getAllCourse(
-      params,
+      pick(params, ['searchTerm', 'name', 'level', 'status']),
       options,
       req.user!.role,
     );
@@ -106,6 +133,26 @@ export class CourseController {
       message: 'Courses retrieved successfully',
       ...result,
     };
+  }
+
+  @Get('catalog/public')
+  @ApiOperation({
+    summary:
+      'Public published course summaries (no lesson content or answer keys)',
+  })
+  async catalog() {
+    return { data: await this.courseService.publicCatalog() };
+  }
+
+  @Get('my/overview')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @ApiOperation({
+    summary:
+      'Courses dashboard: current lesson/module, completed courses and remaining time',
+  })
+  async learningOverview(@Req() req: Request) {
+    return { data: await this.courseService.learningOverview(req.user!.id) };
   }
 
   @Get('my/all')
@@ -141,12 +188,35 @@ export class CourseController {
     return { message: 'Enrollments retrieved successfully', data };
   }
 
+  @Get('admin/assignments')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('admin'))
+  @ApiOperation({
+    summary: 'Assignment submissions for review; optional courseId filter',
+  })
+  async assignments(@Query('courseId') courseId?: string) {
+    return { data: await this.courseService.assignmentSubmissions(courseId) };
+  }
+
+  @Patch('admin/assignments/:id/review')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('admin'))
+  async reviewAssignment(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto: ReviewAssignmentDto,
+  ) {
+    return {
+      data: await this.courseService.reviewAssignment(id, req.user!.id, dto),
+    };
+  }
+
   @Get(':courseId')
   @ApiOperation({
     summary: 'Get single course details',
   })
   @ApiBearerAuth('access-token')
-  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper', 'user'))
+  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
   @HttpCode(HttpStatus.OK)
   async getSingleCourse(
     @Req() req: Request,
@@ -155,6 +225,7 @@ export class CourseController {
     const result = await this.courseService.getSingleCourse(
       courseId,
       req.user!.role,
+      req.user!.id,
     );
     return {
       message: 'Course retrieved successfully',
@@ -385,6 +456,36 @@ export class CourseController {
     return { message: 'Quiz option added successfully', data };
   }
 
+  @Post(':courseId/lesson/:lessonId/quiz/submit')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @ApiOperation({
+    summary: 'Submit all quiz answers; pass threshold is 80 percent',
+  })
+  async submitQuiz(
+    @Req() req: Request,
+    @Param('courseId') courseId: string,
+    @Param('lessonId') lessonId: string,
+    @Body() dto: SubmitQuizDto,
+  ) {
+    return {
+      data: await this.courseService.submitQuiz(
+        req.user!.id,
+        courseId,
+        lessonId,
+        dto,
+      ),
+    };
+  }
+  @Get(':courseId/quiz-attempts/me')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  async quizAttempts(@Req() req: Request, @Param('courseId') courseId: string) {
+    return {
+      data: await this.courseService.getQuizAttempts(req.user!.id, courseId),
+    };
+  }
+
   @Post(':courseId/lesson/:lessonId/complete')
   @ApiOperation({ summary: 'Bookkeeper marks a lesson as completed' })
   @ApiBearerAuth('access-token')
@@ -497,28 +598,5 @@ export class CourseController {
       body?.note ?? '',
     );
     return { message: 'Lesson note saved successfully', data };
-  }
-
-  @Post(':courseId/lesson/:lessonId/quiz/submit')
-  @ApiOperation({ summary: 'Submit and grade quiz answers for a lesson' })
-  @ApiBearerAuth('access-token')
-  @UseGuards(AuthGuard('bookkeeper'))
-  @HttpCode(HttpStatus.OK)
-  async submitLessonQuiz(
-    @Req() req: Request,
-    @Param('courseId') courseId: string,
-    @Param('lessonId') lessonId: string,
-    @Body()
-    body: {
-      answers: Array<{ quizId: string; selectedOption: string }>;
-    },
-  ) {
-    const data = await this.courseService.submitLessonQuiz(
-      req.user!.id,
-      courseId,
-      lessonId,
-      body?.answers ?? [],
-    );
-    return { message: 'Quiz submitted successfully', data };
   }
 }
