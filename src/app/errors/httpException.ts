@@ -8,8 +8,7 @@ export function handleHttpException(err: HttpException): {
 } {
   const statusCode = err.getStatus();
   const response = err.getResponse() as
-    | string
-    | { message: string | string[]; error?: string };
+    string | { message: string | string[]; error?: string };
 
   if (
     typeof response === 'object' &&

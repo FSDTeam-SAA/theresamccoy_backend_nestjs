@@ -1,7 +1,7 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call */
 import { ReviewAssignmentDto } from './dto/review-assignment.dto';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
 import pick from '../../helpers/pick';
-/* eslint-disable @typescript-eslint/no-unsafe-call */
 import {
   Body,
   Controller,
@@ -12,6 +12,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UploadedFile,
@@ -561,5 +562,41 @@ export class CourseController {
       courseId,
     );
     return { message: 'Submissions retrieved successfully', data };
+  }
+
+  @Get(':courseId/lesson/:lessonId/note')
+  @ApiOperation({ summary: 'Get my saved note for a lesson' })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  async getLessonNote(
+    @Req() req: Request,
+    @Param('courseId') courseId: string,
+    @Param('lessonId') lessonId: string,
+  ) {
+    const data = await this.courseService.getLessonNote(
+      req.user!.id,
+      courseId,
+      lessonId,
+    );
+    return { message: 'Lesson note retrieved successfully', data };
+  }
+
+  @Put(':courseId/lesson/:lessonId/note')
+  @ApiOperation({ summary: 'Save or update my note for a lesson' })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  async saveLessonNote(
+    @Req() req: Request,
+    @Param('courseId') courseId: string,
+    @Param('lessonId') lessonId: string,
+    @Body() body: { note: string },
+  ) {
+    const data = await this.courseService.saveLessonNote(
+      req.user!.id,
+      courseId,
+      lessonId,
+      body?.note ?? '',
+    );
+    return { message: 'Lesson note saved successfully', data };
   }
 }

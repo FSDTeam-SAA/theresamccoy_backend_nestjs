@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -13,6 +14,7 @@ import { ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import type { Request } from 'express';
 import pick from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
+import { CreateRequestDto } from './dto/create-request.dto';
 import { RequestService } from './request.service';
 
 @Controller('request')
@@ -74,10 +76,12 @@ export class RequestController {
   async createRequest(
     @Req() req: Request,
     @Param('bookkeeperId') bookkeeperId: string,
+    @Body() dto?: CreateRequestDto,
   ) {
     const result = await this.requestService.createRequest(
       req.user!.id,
       bookkeeperId,
+      dto,
     );
 
     return {

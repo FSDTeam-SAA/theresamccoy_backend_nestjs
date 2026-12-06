@@ -52,6 +52,7 @@ export class ReviewService {
       this.reviews
         .find({ revieweeId: userId })
         .populate('reviewerId', 'firstName lastName profilePicture')
+        .populate('engagementId', 'projectTitle')
         .sort({ createdAt: -1 }),
       this.reviews.aggregate([
         {

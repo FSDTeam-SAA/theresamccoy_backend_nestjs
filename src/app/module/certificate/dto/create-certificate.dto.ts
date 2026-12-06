@@ -49,4 +49,9 @@ export class CreateCertificateDto {
   @IsOptional()
   @IsString()
   certificateUrl?: string;
+
+  @ApiPropertyOptional({ example: 'A+' })
+  @IsOptional()
+  @IsString()
+  grade?: string;
 }

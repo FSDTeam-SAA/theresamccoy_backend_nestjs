@@ -643,6 +643,65 @@ export class CourseService {
     return this.submissionModel.find({ userId, courseId });
   }
 
+  async getLessonNote(userId: string, courseId: string, lessonId: string) {
+    const course = await this.getCourseDocument(courseId);
+    this.ensurePublished(course);
+    await this.checkEnrollment(userId, courseId);
+    this.findLesson(course, lessonId);
+
+    const progress = await this.progressModel
+      .findOne({ userId, courseId })
+      .lean();
+    const found = (progress?.lessonNotes ?? []).find(
+      (n) => String(n.lessonId) === lessonId,
+    );
+    return {
+      lessonId,
+      note: found?.note ?? '',
+      updatedAt: found?.updatedAt ?? null,
+    };
+  }
+
+  async saveLessonNote(
+    userId: string,
+    courseId: string,
+    lessonId: string,
+    note: string,
+  ) {
+    const course = await this.getCourseDocument(courseId);
+    this.ensurePublished(course);
+    await this.checkEnrollment(userId, courseId);
+    this.findLesson(course, lessonId);
+
+    if (typeof note !== 'string') {
+      throw new HttpException('Note must be a string', HttpStatus.BAD_REQUEST);
+    }
+
+    const updatedAt = new Date();
+    const progress = await this.progressModel.findOneAndUpdate(
+      { userId, courseId },
+      { $setOnInsert: { userId, courseId, completedLessonIds: [] } },
+      { new: true, upsert: true },
+    );
+
+    const existing = progress.lessonNotes.find(
+      (n) => String(n.lessonId) === lessonId,
+    );
+    if (existing) {
+      existing.note = note;
+      existing.updatedAt = updatedAt;
+    } else {
+      progress.lessonNotes.push({
+        lessonId: new Types.ObjectId(lessonId),
+        note,
+        updatedAt,
+      });
+    }
+    await progress.save();
+
+    return { lessonId, note, updatedAt };
+  }
+
   async submitQuiz(
     userId: string,
     courseId: string,

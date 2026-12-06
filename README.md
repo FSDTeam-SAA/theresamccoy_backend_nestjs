@@ -29,6 +29,8 @@
 
 # NestJS Boilerplate MongoDB
 
+> **Frontend Integration & Figma-to-API Docs:** See **[FRONTEND_INTEGRATION_GUIDE.md](./FRONTEND_INTEGRATION_GUIDE.md)** for the complete page-by-page mapping across all Figma screens (Auth, Bookkeeper Portal, Business Owner Portal, Admin Dashboard, and AI Services).
+
 A clean, reusable NestJS backend boilerplate for building production-ready REST APIs with MongoDB. It includes authentication, role-based authorization, Swagger documentation, global response/error handling, file upload support, email helper, Stripe payment flow, and a ready module structure.
 
 ## Tech Stack

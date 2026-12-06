@@ -62,4 +62,34 @@ export class DashboardController {
     );
     return { message: 'Total earning chart fetched successfully', data };
   }
+
+  @Get('bookkeeper')
+  @ApiOperation({
+    summary: 'Get bookkeeper dashboard overview data',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @HttpCode(HttpStatus.OK)
+  async bookkeeperOverview(@Req() req: Request) {
+    const data = await this.dashboardService.bookkeeperOverview(req.user!.id);
+    return {
+      message: 'Bookkeeper dashboard overview retrieved successfully',
+      data,
+    };
+  }
+
+  @Get('business')
+  @ApiOperation({
+    summary: 'Get business owner dashboard overview data',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('business'))
+  @HttpCode(HttpStatus.OK)
+  async businessOverview(@Req() req: Request) {
+    const data = await this.dashboardService.businessOverview(req.user!.id);
+    return {
+      message: 'Business dashboard overview retrieved successfully',
+      data,
+    };
+  }
 }

@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Param,
   Patch,
+  Post,
   Body,
   Req,
   UseGuards,
@@ -88,6 +89,18 @@ export class AdminApplicationSubmissionController {
     return {
       message: 'Application review saved successfully',
       data: await this.submissionService.review(id, dto),
+    };
+  }
+
+  @Post(':id/evaluate-ai')
+  @ApiOperation({
+    summary: 'Trigger or re-run AI evaluation on a submitted assessment',
+  })
+  @HttpCode(HttpStatus.OK)
+  async evaluateAi(@Param('id') id: string) {
+    return {
+      message: 'Assessment evaluated with AI successfully',
+      data: await this.submissionService.evaluateWithAi(id),
     };
   }
 }

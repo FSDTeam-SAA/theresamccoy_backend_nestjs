@@ -20,6 +20,9 @@ export class BookkeeperCertification {
 
   @Prop({ min: 1900, max: 2200 })
   year?: number;
+
+  @Prop({ trim: true })
+  documentUrl?: string;
 }
 
 export const BookkeeperCertificationSchema = SchemaFactory.createForClass(
@@ -43,6 +46,37 @@ export class BookkeeperPortfolio {
 
 export const BookkeeperPortfolioSchema =
   SchemaFactory.createForClass(BookkeeperPortfolio);
+
+@Schema({ _id: true, versionKey: false })
+export class BookkeeperWorkHistory {
+  @Prop({ required: true, trim: true })
+  title!: string;
+
+  @Prop({ trim: true })
+  industry?: string;
+
+  @Prop({ trim: true })
+  employmentType?: string;
+
+  @Prop({ trim: true })
+  workMode?: string;
+
+  @Prop()
+  startYear?: number;
+
+  @Prop()
+  endYear?: number;
+
+  @Prop({ default: false })
+  isCurrent?: boolean;
+
+  @Prop({ trim: true, maxlength: 2000 })
+  description?: string;
+}
+
+export const BookkeeperWorkHistorySchema = SchemaFactory.createForClass(
+  BookkeeperWorkHistory,
+);
 
 @Schema({ timestamps: true })
 export class Bookkeeper {
@@ -101,14 +135,47 @@ export class Bookkeeper {
   @Prop({ trim: true })
   professionalTitle?: string;
 
+  @Prop({ trim: true })
+  profileTagline?: string;
+
   @Prop({ trim: true, maxlength: 2000 })
   professionalBio?: string;
+
+  @Prop({ trim: true })
+  education?: string;
+
+  @Prop({ type: [BookkeeperWorkHistorySchema], default: [] })
+  workHistory!: BookkeeperWorkHistory[];
+
+  @Prop({ trim: true })
+  assessmentProvider?: string;
+
+  @Prop({ type: [String], default: [] })
+  assessmentHighlights!: string[];
+
+  @Prop({ trim: true, maxlength: 2000 })
+  ownWordsQuote?: string;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  ownWordsContext?: string;
+
+  @Prop({ type: mongoose.Schema.Types.Mixed, default: null })
+  generatedCv?: Record<string, unknown> | null;
+
+  @Prop({ type: Date })
+  cvGeneratedAt?: Date;
 
   @Prop({ type: [String], default: [] })
   languages!: string[];
 
   @Prop({ type: [String], default: [] })
   skills!: string[];
+
+  @Prop({ trim: true })
+  lastEducationalQualification?: string;
+
+  @Prop({ trim: true })
+  uploadCoverLetter?: string;
 
   @Prop({ type: [BookkeeperCertificationSchema], default: [] })
   certifications!: BookkeeperCertification[];

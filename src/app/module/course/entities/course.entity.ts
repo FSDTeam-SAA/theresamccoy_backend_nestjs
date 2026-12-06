@@ -57,6 +57,17 @@ export class Lesson {
   @Prop()
   resource?: string;
 
+  @Prop({
+    type: [
+      {
+        name: { type: String, required: true },
+        url: { type: String, required: true },
+      },
+    ],
+    default: [],
+  })
+  resources!: Array<{ name: string; url: string }>;
+
   @Prop()
   thumbnail?: string;
 
@@ -142,6 +153,44 @@ export class CourseProgress {
 
   @Prop({ type: mongoose.Schema.Types.ObjectId })
   currentLessonId?: Types.ObjectId;
+
+  @Prop({
+    type: [
+      {
+        lessonId: { type: mongoose.Schema.Types.ObjectId, required: true },
+        note: { type: String, default: '' },
+        updatedAt: { type: Date, default: Date.now },
+      },
+    ],
+    default: [],
+  })
+  lessonNotes!: Array<{
+    lessonId: Types.ObjectId;
+    note: string;
+    updatedAt: Date;
+  }>;
+
+  @Prop({
+    type: [
+      {
+        lessonId: { type: mongoose.Schema.Types.ObjectId, required: true },
+        score: { type: Number, required: true },
+        correctAnswers: { type: Number, required: true },
+        totalQuestions: { type: Number, required: true },
+        answers: { type: [mongoose.Schema.Types.Mixed], default: [] },
+        attemptedAt: { type: Date, default: Date.now },
+      },
+    ],
+    default: [],
+  })
+  quizAttempts!: Array<{
+    lessonId: Types.ObjectId;
+    score: number;
+    correctAnswers: number;
+    totalQuestions: number;
+    answers: unknown[];
+    attemptedAt: Date;
+  }>;
 }
 
 @Schema({ timestamps: true })

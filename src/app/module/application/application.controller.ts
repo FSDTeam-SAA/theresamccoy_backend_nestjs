@@ -29,6 +29,24 @@ export class ApplicationController {
   ) {}
 
   /**
+   * List all published assessment forms with my submission status
+   */
+  @Get('forms')
+  @ApiOperation({
+    summary: 'List published assessment forms with my submission status',
+  })
+  async listForms(@Req() req: Request) {
+    const data = await this.submissionService.listPublishedFormsForUser(
+      req.user!.id,
+    );
+    return {
+      success: true,
+      message: 'Published application forms retrieved successfully',
+      data,
+    };
+  }
+
+  /**
    * User form open করবে
    */
   @Get('forms/published')

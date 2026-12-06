@@ -18,6 +18,11 @@ export default {
   isMongoEnabled: true,
   bcryptSaltRounds: toNumber(process.env.BCRYPT_SALT_ROUNDS, 10),
   jwt: {
+    refreshCookieSameSite: (['lax', 'strict', 'none'].includes(
+      process.env.REFRESH_COOKIE_SAME_SITE ?? '',
+    )
+      ? process.env.REFRESH_COOKIE_SAME_SITE
+      : 'lax') as 'lax' | 'strict' | 'none',
     jwtSecret: process.env.JWT_SECRET || 'change-me-jwt-secret',
     jwtExpire: process.env.JWT_EXPIRE,
     accessTokenSecret:
@@ -61,5 +66,11 @@ export default {
     publicKey: process.env.STRIPE_PUBLISHABLE_KEY,
     secretKey: process.env.STRIPE_SECRET_KEY,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+  },
+  ai: {
+    baseUrl: (
+      process.env.AI_SERVICE_URL || 'https://ai.bookkeepersmarketplace.store'
+    ).replace(/\/+$/, ''),
+    timeoutMs: toNumber(process.env.AI_SERVICE_TIMEOUT_MS, 45000),
   },
 };

@@ -26,6 +26,9 @@ export class Certificate {
 
   @Prop()
   certificateUrl?: string;
+
+  @Prop({ trim: true })
+  grade?: string;
 }
 
 export const CertificateSchema = SchemaFactory.createForClass(Certificate);

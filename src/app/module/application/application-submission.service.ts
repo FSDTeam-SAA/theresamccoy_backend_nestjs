@@ -22,6 +22,12 @@ import {
   ApplicationSubmissionDocument,
   SubmissionStatus,
 } from './entities/application-submission.entity';
+import {
+  Bookkeeper,
+  BookkeeperDocument,
+} from '../bookkeeper/entities/bookkeeper.entity';
+import { AiService } from '../ai/ai.service';
+import { buildAssessmentEvaluatePayload } from '../ai/ai-payload.mapper';
 
 import { CreateSubmissionDto } from './dto/user/create-submission.dto';
 import { ReviewApplicationDto } from './dto/admin/review-application.dto';
@@ -44,6 +50,11 @@ export class ApplicationSubmissionService {
 
     @InjectModel(ApplicationForm.name)
     private readonly formModel: Model<ApplicationFormDocument>,
+
+    @InjectModel(Bookkeeper.name)
+    private readonly bookkeeperModel: Model<BookkeeperDocument>,
+
+    private readonly aiService: AiService,
   ) {}
 
   /**
@@ -121,6 +132,49 @@ export class ApplicationSubmissionService {
       answers: dto.answers,
 
       status: SubmissionStatus.DRAFT,
+    });
+  }
+
+  async listPublishedFormsForUser(userId: string) {
+    const [forms, submissions] = await Promise.all([
+      this.formModel
+        .find({ status: FormStatus.PUBLISHED, isActive: true })
+        .select('title description version sections createdAt updatedAt')
+        .sort({ createdAt: 1 })
+        .lean(),
+      this.submissionModel
+        .find({ userId })
+        .select('formId status score submittedAt updatedAt')
+        .lean(),
+    ]);
+
+    const submissionByForm = new Map(
+      submissions.map((sub) => [String(sub.formId), sub]),
+    );
+
+    return forms.map((form) => {
+      const sub = submissionByForm.get(String(form._id));
+      const questionsCount = (form.sections ?? []).reduce(
+        (sum, sec) => sum + (sec.questions?.length ?? 0),
+        0,
+      );
+      return {
+        _id: form._id,
+        title: form.title,
+        description: form.description,
+        version: form.version,
+        sectionsCount: form.sections?.length ?? 0,
+        questionsCount,
+        mySubmission: sub
+          ? {
+              _id: sub._id,
+              status: sub.status,
+              score: sub.score,
+              submittedAt: sub.submittedAt,
+              updatedAt: (sub as { updatedAt?: Date }).updatedAt ?? null,
+            }
+          : null,
+      };
     });
   }
 
@@ -224,13 +278,69 @@ export class ApplicationSubmissionService {
    *
    * এখানে পরে তোমার real business calculation বসাবে।
    */
-  // eslint-disable-next-line @typescript-eslint/require-await
   private async calculateSubmission(submission: ApplicationSubmissionDocument) {
-    return {
-      completedQuestions: submission.answers.length,
+    const [form, bookkeeper] = await Promise.all([
+      this.formModel.findById(submission.formId).lean(),
+      this.bookkeeperModel.findOne({ userId: submission.userId }).lean(),
+    ]);
 
-      calculatedAt: new Date(),
-    };
+    if (!form) {
+      return {
+        completedQuestions: submission.answers.length,
+        calculatedAt: new Date(),
+      };
+    }
+
+    const payload = buildAssessmentEvaluatePayload({
+      userId: String(submission.userId),
+      submission,
+      form,
+      bookkeeper,
+    });
+
+    if (payload.question_answer.length === 0) {
+      return {
+        completedQuestions: submission.answers.length,
+        calculatedAt: new Date(),
+      };
+    }
+
+    const aiResult = await this.aiService.evaluateAssessment(payload);
+    submission.score = aiResult.scores?.overall_score ?? 0;
+
+    if (bookkeeper) {
+      const bookkeeperUpdate: Record<string, unknown> = {
+        assessmentProvider: 'Bookkeepers Marketplace AI',
+      };
+      if (aiResult.skills_assessment_highlights?.length) {
+        bookkeeperUpdate.assessmentHighlights =
+          aiResult.skills_assessment_highlights;
+      }
+      if (!bookkeeper.ownWordsQuote && aiResult.in_her_own_words) {
+        bookkeeperUpdate.ownWordsQuote = aiResult.in_her_own_words;
+      }
+      await this.bookkeeperModel.updateOne(
+        { _id: bookkeeper._id },
+        { $set: bookkeeperUpdate },
+      );
+    }
+
+    return aiResult;
+  }
+
+  async evaluateWithAi(id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid submission ID');
+    }
+    const submission = await this.submissionModel.findById(id);
+    if (!submission) {
+      throw new NotFoundException('Application not found');
+    }
+    if (submission.status === SubmissionStatus.DRAFT) {
+      throw new BadRequestException('Draft applications cannot be evaluated');
+    }
+    submission.calculationResult = await this.calculateSubmission(submission);
+    return submission.save();
   }
 
   /**
