@@ -62,4 +62,10 @@ export default {
     secretKey: process.env.STRIPE_SECRET_KEY,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   },
+  ai: {
+    baseUrl: (
+      process.env.AI_SERVICE_URL || 'https://ai.bookkeepersmarketplace.store'
+    ).replace(/\/+$/, ''),
+    timeoutMs: toNumber(process.env.AI_SERVICE_TIMEOUT_MS, 45000),
+  },
 };

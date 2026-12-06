@@ -25,6 +25,18 @@ export class Request {
     default: 'pending',
   })
   status!: string;
+
+  @Prop({ trim: true })
+  projectTitle?: string;
+
+  @Prop({ min: 0 })
+  projectValue?: number;
+
+  @Prop({ type: Date })
+  deadline?: Date;
+
+  @Prop({ trim: true, maxlength: 2000 })
+  note?: string;
 }
 
 export const RequestSchema = SchemaFactory.createForClass(Request);

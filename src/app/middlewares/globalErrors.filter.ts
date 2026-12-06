@@ -137,9 +137,7 @@ export class GlobalExceptionFilter<T> implements ExceptionFilter {
 
     // 8  MongoDB Duplicate Key
     else if (err instanceof MongoError && (err as any).code === 11000) {
-      ({ statusCode, message, errorSources } = handleDuplicateKeyError(
-        err as MongoError & { keyValue?: Record<string, unknown> },
-      ));
+      ({ statusCode, message, errorSources } = handleDuplicateKeyError(err));
     }
 
     // 9 JWT Errors

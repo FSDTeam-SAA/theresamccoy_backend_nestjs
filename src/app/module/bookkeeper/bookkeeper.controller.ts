@@ -23,6 +23,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
+import { JwtService } from '@nestjs/jwt';
+import config from '../../config';
+import type { JwtPayload } from '../../middlewares/auth.guard';
 import pick from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
 import { fileUpload } from 'src/app/helpers/fileUploder';
@@ -37,11 +40,15 @@ import {
 import { UpdateBookkeeperDto } from './dto/update-bookkeeper.dto';
 import { UpdateMyBookkeeperProfileDto } from './dto/bookkeeper-profile.dto';
 import { ReviewBookkeeperDto } from './dto/review-bookkeeper.dto';
+import { RefineCvDto } from './dto/bookkeeper-cv.dto';
 
 @ApiTags('Bookkeeper')
 @Controller('bookkeeper')
 export class BookkeeperController {
-  constructor(private readonly bookkeeperService: BookkeeperService) {}
+  constructor(
+    private readonly bookkeeperService: BookkeeperService,
+    private readonly jwtService: JwtService,
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -195,6 +202,11 @@ export class BookkeeperController {
     required: false,
   })
   @ApiQuery({
+    name: 'status',
+    required: false,
+    description: 'Admin only: pending | approved | rejected',
+  })
+  @ApiQuery({
     name: 'sortBy',
     required: false,
   })
@@ -212,6 +224,7 @@ export class BookkeeperController {
   })
   @HttpCode(HttpStatus.OK)
   async getAllBookkeepers(@Req() req: Request) {
+    const requesterRole = this.extractOptionalRole(req);
     const filters = pick(req.query, [
       'searchTerm',
       'firstName',
@@ -221,17 +234,32 @@ export class BookkeeperController {
       'city',
       'state',
       'zipCode',
+      ...(requesterRole === 'admin' ? ['status'] : []),
     ]);
     const options = pick(req.query, ['sortBy', 'limit', 'page', 'sortOrder']);
     const result = await this.bookkeeperService.getAllBookkeepers(
       filters,
       options,
+      requesterRole,
     );
     return {
       message: 'Bookkeepers retrieved successfully',
       meta: result.meta,
       data: result.data,
     };
+  }
+
+  private extractOptionalRole(req: Request): string | undefined {
+    const token = req.headers.authorization?.split(' ')[1];
+    if (!token) return undefined;
+    try {
+      const decoded = this.jwtService.verify<JwtPayload>(token, {
+        secret: config.jwt.accessTokenSecret,
+      });
+      return decoded?.role;
+    } catch {
+      return undefined;
+    }
   }
 
   @Get('profile/me')
@@ -283,6 +311,9 @@ export class BookkeeperController {
       [
         { name: 'profilePicture', maxCount: 1 },
         { name: 'portfolioFiles', maxCount: 10 },
+        { name: 'uploadResume', maxCount: 1 },
+        { name: 'uploadCoverLetter', maxCount: 1 },
+        { name: 'certificateDocuments', maxCount: 20 },
       ],
       fileUpload.uploadConfig,
     ),
@@ -295,6 +326,9 @@ export class BookkeeperController {
     files?: {
       profilePicture?: Express.Multer.File[];
       portfolioFiles?: Express.Multer.File[];
+      uploadResume?: Express.Multer.File[];
+      uploadCoverLetter?: Express.Multer.File[];
+      certificateDocuments?: Express.Multer.File[];
     },
   ) {
     const result = await this.bookkeeperService.updateMyProfile(
@@ -305,6 +339,66 @@ export class BookkeeperController {
     return {
       message: 'Bookkeeper profile updated successfully',
       data: result,
+    };
+  }
+
+  @Post('profile/me/cv/generate')
+  @ApiOperation({
+    summary: 'Generate an AI CV for the authenticated bookkeeper profile',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @HttpCode(HttpStatus.OK)
+  async generateMyCv(@Req() req: Request) {
+    const data = await this.bookkeeperService.generateMyCv(req.user!.id);
+    return {
+      message: 'CV generated successfully',
+      data,
+    };
+  }
+
+  @Post('profile/me/cv/refine')
+  @ApiOperation({
+    summary: 'Refine a section (or full) of the authenticated bookkeeper AI CV',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @HttpCode(HttpStatus.OK)
+  async refineMyCv(@Req() req: Request, @Body() dto: RefineCvDto) {
+    const data = await this.bookkeeperService.refineMyCv(req.user!.id, dto);
+    return {
+      message: 'CV refined successfully',
+      data,
+    };
+  }
+
+  @Post(':id/cv/generate')
+  @ApiOperation({
+    summary: 'Admin generates an AI CV for a bookkeeper',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('admin'))
+  @HttpCode(HttpStatus.OK)
+  async generateCvById(@Param('id') id: string) {
+    const data = await this.bookkeeperService.generateCvById(id);
+    return {
+      message: 'CV generated successfully',
+      data,
+    };
+  }
+
+  @Post(':id/cv/refine')
+  @ApiOperation({
+    summary: 'Admin refines a section (or full) of a bookkeeper AI CV',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('admin'))
+  @HttpCode(HttpStatus.OK)
+  async refineCvById(@Param('id') id: string, @Body() dto: RefineCvDto) {
+    const data = await this.bookkeeperService.refineCvById(id, dto);
+    return {
+      message: 'CV refined successfully',
+      data,
     };
   }
 

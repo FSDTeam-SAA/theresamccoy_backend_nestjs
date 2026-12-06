@@ -11,6 +11,10 @@ import {
   ApplicationSubmission,
   ApplicationSubmissionSchema,
 } from './entities/application-submission.entity';
+import {
+  Bookkeeper,
+  BookkeeperSchema,
+} from '../bookkeeper/entities/bookkeeper.entity';
 
 import { ApplicationFormService } from './application-form.service';
 
@@ -32,6 +36,10 @@ import { AdminApplicationSubmissionController } from './admin-application-submis
       {
         name: ApplicationSubmission.name,
         schema: ApplicationSubmissionSchema,
+      },
+      {
+        name: Bookkeeper.name,
+        schema: BookkeeperSchema,
       },
     ]),
   ],

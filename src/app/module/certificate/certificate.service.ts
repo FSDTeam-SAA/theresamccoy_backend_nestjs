@@ -121,7 +121,7 @@ export class CertificateService {
           .limit(limit)
           .sort({ [sortBy]: sortOrder })
           .populate('bookkeeperId', 'firstName lastName email')
-          .populate('courseId', 'name')
+          .populate('courseId', 'name instructor')
           .lean(),
         this.certificateModel.countDocuments(whenCondition),
       ]);
@@ -190,7 +190,11 @@ export class CertificateService {
             lastName: bookkeeper.lastName,
             email: bookkeeper.email,
           },
-          courseId: { _id: course._id, name: course.name },
+          courseId: {
+            _id: course._id,
+            name: course.name,
+            instructor: course.instructor,
+          },
           completionDate: isComplete
             ? (progress as unknown as { updatedAt?: Date } | null)?.updatedAt
             : null,
@@ -241,7 +245,7 @@ export class CertificateService {
     const certificate = await this.certificateModel
       .findOne(query)
       .populate('bookkeeperId', 'firstName lastName email')
-      .populate('courseId', 'name');
+      .populate('courseId', 'name instructor');
     if (!certificate) {
       throw new HttpException('Certificate not found', HttpStatus.NOT_FOUND);
     }

@@ -7,6 +7,8 @@ import {
   EngagementSchema,
   EngagementMessage,
   EngagementMessageSchema,
+  SupportMessage,
+  SupportMessageSchema,
 } from './entities/engagement.entity';
 import {
   MeetingSchedule,
@@ -27,6 +29,7 @@ import { User, UserSchema } from '../user/entities/user.entity';
     MongooseModule.forFeature([
       { name: Engagement.name, schema: EngagementSchema },
       { name: EngagementMessage.name, schema: EngagementMessageSchema },
+      { name: SupportMessage.name, schema: SupportMessageSchema },
       { name: MeetingSchedule.name, schema: MeetingScheduleSchema },
       { name: Request.name, schema: RequestSchema },
       { name: Businesswoner.name, schema: BusinesswonerSchema },

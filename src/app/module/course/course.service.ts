@@ -518,6 +518,148 @@ export class CourseService {
     return this.submissionModel.find({ userId, courseId });
   }
 
+  async getLessonNote(userId: string, courseId: string, lessonId: string) {
+    const course = await this.getCourseDocument(courseId);
+    this.ensurePublished(course);
+    await this.checkEnrollment(userId, courseId);
+    this.findLesson(course, lessonId);
+
+    const progress = await this.progressModel
+      .findOne({ userId, courseId })
+      .lean();
+    const found = (progress?.lessonNotes ?? []).find(
+      (n) => String(n.lessonId) === lessonId,
+    );
+    return {
+      lessonId,
+      note: found?.note ?? '',
+      updatedAt: found?.updatedAt ?? null,
+    };
+  }
+
+  async saveLessonNote(
+    userId: string,
+    courseId: string,
+    lessonId: string,
+    note: string,
+  ) {
+    const course = await this.getCourseDocument(courseId);
+    this.ensurePublished(course);
+    await this.checkEnrollment(userId, courseId);
+    this.findLesson(course, lessonId);
+
+    if (typeof note !== 'string') {
+      throw new HttpException('Note must be a string', HttpStatus.BAD_REQUEST);
+    }
+
+    const updatedAt = new Date();
+    const progress = await this.progressModel.findOneAndUpdate(
+      { userId, courseId },
+      { $setOnInsert: { userId, courseId, completedLessonIds: [] } },
+      { new: true, upsert: true },
+    );
+
+    const existing = progress.lessonNotes.find(
+      (n) => String(n.lessonId) === lessonId,
+    );
+    if (existing) {
+      existing.note = note;
+      existing.updatedAt = updatedAt;
+    } else {
+      progress.lessonNotes.push({
+        lessonId: new Types.ObjectId(lessonId),
+        note,
+        updatedAt,
+      });
+    }
+    await progress.save();
+
+    return { lessonId, note, updatedAt };
+  }
+
+  async submitLessonQuiz(
+    userId: string,
+    courseId: string,
+    lessonId: string,
+    answers: Array<{ quizId: string; selectedOption: string }>,
+  ) {
+    const course = await this.getCourseDocument(courseId);
+    this.ensurePublished(course);
+    await this.checkEnrollment(userId, courseId);
+    const lesson = this.findLesson(course, lessonId);
+
+    const quizzes = lesson.quizzes ?? [];
+    if (!quizzes.length) {
+      throw new HttpException(
+        'No quizzes found for this lesson',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    const answerMap = new Map(
+      (Array.isArray(answers) ? answers : []).map((a) => [
+        String(a.quizId),
+        String(a.selectedOption ?? ''),
+      ]),
+    );
+
+    let correctAnswers = 0;
+    const results = quizzes.map((quiz) => {
+      const selectedOption = answerMap.get(String(quiz._id)) ?? '';
+      const isCorrect =
+        selectedOption.trim().toLowerCase() ===
+        quiz.answer.trim().toLowerCase();
+      if (isCorrect) correctAnswers += 1;
+      return {
+        quizId: quiz._id,
+        question: quiz.question,
+        selectedOption,
+        correctOption: quiz.answer,
+        isCorrect,
+      };
+    });
+
+    const totalQuestions = quizzes.length;
+    const score = Math.round((correctAnswers / totalQuestions) * 100);
+    const attemptedAt = new Date();
+
+    const progress = await this.progressModel.findOneAndUpdate(
+      { userId, courseId },
+      { $setOnInsert: { userId, courseId, completedLessonIds: [] } },
+      { new: true, upsert: true },
+    );
+
+    const existingAttempt = progress.quizAttempts.find(
+      (a) => String(a.lessonId) === lessonId,
+    );
+    if (existingAttempt) {
+      existingAttempt.score = score;
+      existingAttempt.correctAnswers = correctAnswers;
+      existingAttempt.totalQuestions = totalQuestions;
+      existingAttempt.answers = results;
+      existingAttempt.attemptedAt = attemptedAt;
+    } else {
+      progress.quizAttempts.push({
+        lessonId: new Types.ObjectId(lessonId),
+        score,
+        correctAnswers,
+        totalQuestions,
+        answers: results,
+        attemptedAt,
+      });
+    }
+    await progress.save();
+
+    return {
+      lessonId,
+      score,
+      correctAnswers,
+      totalQuestions,
+      attemptedAt,
+      results,
+    };
+  }
+
   private async getCourseDocument(courseId: string) {
     const course = await this.courseModel.findById(courseId);
     if (!course) {

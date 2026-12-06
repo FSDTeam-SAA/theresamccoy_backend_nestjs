@@ -14,6 +14,7 @@ import {
 } from '../businesswoner/entities/businesswoner.entity';
 import { User, UserDocument } from '../user/entities/user.entity';
 import { Request, RequestDocument } from './entities/request.entity';
+import { CreateRequestDto } from './dto/create-request.dto';
 
 @Injectable()
 export class RequestService {
@@ -28,7 +29,11 @@ export class RequestService {
     private readonly bookkeeperModel: Model<BookkeeperDocument>,
   ) {}
 
-  async createRequest(businessId: string, bookkeeperId: string) {
+  async createRequest(
+    businessId: string,
+    bookkeeperId: string,
+    dto?: CreateRequestDto,
+  ) {
     const businessWoner = await this.businesswonerModel.findOne({
       userId: businessId,
     });
@@ -54,6 +59,12 @@ export class RequestService {
       bookkeeperId: bookkeeper._id,
       businessId: businessWoner._id,
       status: 'pending',
+      ...(dto?.projectTitle ? { projectTitle: dto.projectTitle } : {}),
+      ...(dto?.projectValue !== undefined
+        ? { projectValue: dto.projectValue }
+        : {}),
+      ...(dto?.deadline ? { deadline: dto.deadline } : {}),
+      ...(dto?.note ? { note: dto.note } : {}),
     });
     return request;
   }

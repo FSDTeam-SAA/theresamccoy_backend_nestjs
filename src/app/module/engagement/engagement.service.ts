@@ -24,6 +24,7 @@ import {
   Engagement,
   EngagementDocument,
   EngagementMessage,
+  SupportMessage,
 } from './entities/engagement.entity';
 export function calculateFee(projectValue: number) {
   if (
@@ -59,6 +60,8 @@ export class EngagementService {
     @InjectModel(User.name) private readonly users: Model<User>,
     @InjectModel(EngagementMessage.name)
     private readonly messages: Model<EngagementMessage>,
+    @InjectModel(SupportMessage.name)
+    private readonly supportMessages: Model<SupportMessage>,
   ) {}
 
   async create(dto: CreateEngagementDto, actor: JwtPayload) {
@@ -94,6 +97,10 @@ export class EngagementService {
         projectTitle: dto.projectTitle,
         projectDetails: dto.projectDetails,
         contractText: dto.contractText,
+        ...(dto.deadline ? { deadline: dto.deadline } : {}),
+        ...(dto.scopeSummary ? { scopeSummary: dto.scopeSummary } : {}),
+        ...(dto.projectFiles ? { projectFiles: dto.projectFiles } : {}),
+        ...(dto.timeline ? { timeline: dto.timeline } : {}),
         businessAgreed: true,
         bookkeeperAgreed: true,
         ...fee,
@@ -113,14 +120,22 @@ export class EngagementService {
   async findOne(id: string, actor: JwtPayload): Promise<EngagementDocument> {
     if (!Types.ObjectId.isValid(id))
       throw new BadRequestException('Invalid engagement ID');
-    const engagement = await this.engagements.findById(id);
+    const engagement = await this.engagements
+      .findById(id)
+      .populate('businessId', 'firstName lastName profilePicture')
+      .populate('bookkeeperId', 'firstName lastName profilePicture');
     if (!engagement) throw new NotFoundException('Engagement not found');
+    const businessUserId =
+      typeof engagement.businessId === 'object' && engagement.businessId
+        ? String((engagement.businessId as { _id?: unknown })._id)
+        : String(engagement.businessId);
+    const bookkeeperUserId =
+      typeof engagement.bookkeeperId === 'object' && engagement.bookkeeperId
+        ? String((engagement.bookkeeperId as { _id?: unknown })._id)
+        : String(engagement.bookkeeperId);
     if (
       actor.role !== 'admin' &&
-      ![
-        String(engagement.businessId),
-        String(engagement.bookkeeperId),
-      ].includes(actor.id)
+      ![businessUserId, bookkeeperUserId].includes(actor.id)
     )
       throw new ForbiddenException();
     return engagement;
@@ -132,6 +147,8 @@ export class EngagementService {
           ? {}
           : { $or: [{ businessId: actor.id }, { bookkeeperId: actor.id }] },
       )
+      .populate('businessId', 'firstName lastName profilePicture')
+      .populate('bookkeeperId', 'firstName lastName profilePicture')
       .sort({ createdAt: -1 })
       .limit(100);
   }
@@ -141,11 +158,11 @@ export class EngagementService {
       throw new BadRequestException(
         'Contract acceptance and signature are required',
       );
+    const bookkeeperId = this.extractId(engagement.bookkeeperId);
+    const businessId = this.extractId(engagement.businessId);
     const isBookkeeper =
-      actor.role === 'bookkeeper' &&
-      String(engagement.bookkeeperId) === actor.id;
-    const isBusiness =
-      actor.role === 'business' && String(engagement.businessId) === actor.id;
+      actor.role === 'bookkeeper' && bookkeeperId === actor.id;
+    const isBusiness = actor.role === 'business' && businessId === actor.id;
     if (!isBookkeeper && !isBusiness) throw new ForbiddenException();
     const result = await this.engagements.findOneAndUpdate(
       { _id: id, status: isBookkeeper ? 'contacted' : 'bookkeeper_signed' },
@@ -171,7 +188,10 @@ export class EngagementService {
 
   async initiatePayment(id: string, actor: JwtPayload) {
     const engagement = await this.findOne(id, actor);
-    if (actor.role !== 'business' || String(engagement.businessId) !== actor.id)
+    if (
+      actor.role !== 'business' ||
+      this.extractId(engagement.businessId) !== actor.id
+    )
       throw new ForbiddenException();
     if (
       engagement.status !== 'awaiting_payment' ||
@@ -272,15 +292,15 @@ export class EngagementService {
 
   async contacts(id: string, actor: JwtPayload) {
     const engagement = await this.requireActive(id, actor);
+    const businessUserId = this.extractId(engagement.businessId);
+    const bookkeeperUserId = this.extractId(engagement.bookkeeperId);
     const otherId =
-      String(engagement.businessId) === actor.id
-        ? engagement.bookkeeperId
-        : engagement.businessId;
+      businessUserId === actor.id ? bookkeeperUserId : businessUserId;
     const user = await this.users
       .findById(otherId)
       .select('firstName lastName email phoneNumber');
     const profile =
-      String(engagement.businessId) === actor.id
+      businessUserId === actor.id
         ? await this.bookkeepers
             .findOne({ userId: otherId })
             .select('email phoneNumber')
@@ -288,6 +308,127 @@ export class EngagementService {
             .findOne({ userId: otherId })
             .select('businessEmail businessPhoneNumber');
     return { user, profile };
+  }
+
+  async decline(id: string, actor: JwtPayload, reason?: string) {
+    const engagement = await this.findOne(id, actor);
+    if (!['contacted', 'bookkeeper_signed'].includes(engagement.status)) {
+      throw new ConflictException(
+        'Only unsigned pending contracts can be declined',
+      );
+    }
+    const result = await this.engagements.findOneAndUpdate(
+      { _id: id, status: { $in: ['contacted', 'bookkeeper_signed'] } },
+      {
+        $set: {
+          status: 'cancelled',
+          declinedBy: actor.id,
+          declinedAt: new Date(),
+          ...(reason?.trim() ? { declineReason: reason.trim() } : {}),
+        },
+      },
+      { new: true },
+    );
+    if (!result) throw new ConflictException('Engagement status changed');
+    return result;
+  }
+
+  async getMessagesInbox(actor: JwtPayload) {
+    const filter =
+      actor.role === 'admin'
+        ? { status: 'active' }
+        : {
+            status: 'active',
+            paymentStatus: 'paid',
+            $or: [{ businessId: actor.id }, { bookkeeperId: actor.id }],
+          };
+    const activeEngagements = await this.engagements
+      .find(filter)
+      .populate('businessId', 'firstName lastName profilePicture')
+      .populate('bookkeeperId', 'firstName lastName profilePicture')
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    const engagementThreads = await Promise.all(
+      activeEngagements.map(async (eng) => {
+        const lastMessage = await this.messages
+          .findOne({ engagementId: eng._id })
+          .sort({ _id: -1 })
+          .lean();
+        const isBusiness = this.extractId(eng.businessId) === actor.id;
+        return {
+          engagementId: eng._id,
+          projectTitle: eng.projectTitle,
+          status: eng.status,
+          otherParty: isBusiness ? eng.bookkeeperId : eng.businessId,
+          lastMessage,
+        };
+      }),
+    );
+
+    const lastSupportMessage =
+      actor.role === 'admin'
+        ? await this.supportMessages.findOne().sort({ _id: -1 }).lean()
+        : await this.supportMessages
+            .findOne({ userId: actor.id })
+            .sort({ _id: -1 })
+            .lean();
+
+    return {
+      supportThread: {
+        title: 'Platform Support',
+        lastMessage: lastSupportMessage,
+      },
+      engagements: engagementThreads,
+    };
+  }
+
+  async listSupportMessages(actor: JwtPayload, targetUserId?: string) {
+    const userId = actor.role === 'admin' ? targetUserId : actor.id;
+    if (!userId || !Types.ObjectId.isValid(userId)) {
+      if (actor.role === 'admin') {
+        return this.supportMessages
+          .find()
+          .populate('userId', 'firstName lastName profilePicture role')
+          .populate('senderId', 'firstName lastName profilePicture role')
+          .sort({ _id: -1 })
+          .limit(50);
+      }
+      throw new BadRequestException('Invalid user ID');
+    }
+    return this.supportMessages
+      .find({ userId })
+      .populate('senderId', 'firstName lastName profilePicture role')
+      .sort({ _id: -1 })
+      .limit(50);
+  }
+
+  async sendSupportMessage(
+    actor: JwtPayload,
+    text: string,
+    targetUserId?: string,
+  ) {
+    if (!text.trim() || text.length > 5000) {
+      throw new BadRequestException('Message must contain 1–5000 characters');
+    }
+    const userId = actor.role === 'admin' ? targetUserId : actor.id;
+    if (!userId || !Types.ObjectId.isValid(userId)) {
+      throw new BadRequestException(
+        'Target userId is required for admin support replies',
+      );
+    }
+    return this.supportMessages.create({
+      userId,
+      senderId: actor.id,
+      text: text.trim(),
+    });
+  }
+
+  private extractId(ref: unknown): string {
+    if (typeof ref === 'object' && ref && '_id' in ref) {
+      return String(ref._id);
+    }
+    return String(ref);
   }
 
   async sendMessage(id: string, actor: JwtPayload, text: string) {
@@ -318,7 +459,10 @@ export class EngagementService {
     const engagement = await this.findOne(id, actor);
     if (engagement.status !== 'active')
       throw new ConflictException('Only active engagements can be completed');
-    if (actor.role !== 'admin' && String(engagement.businessId) !== actor.id)
+    if (
+      actor.role !== 'admin' &&
+      this.extractId(engagement.businessId) !== actor.id
+    )
       throw new ForbiddenException();
     const result = await this.engagements.findOneAndUpdate(
       { _id: id, status: 'active' },

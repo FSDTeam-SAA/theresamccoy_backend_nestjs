@@ -21,6 +21,7 @@ import { RequestModule } from './app/module/request/request.module';
 import { MeetingScheduleModule } from './app/module/meeting-schedule/meeting-schedule.module';
 import { EngagementModule } from './app/module/engagement/engagement.module';
 import { ReviewModule } from './app/module/review/review.module';
+import { AiModule } from './app/module/ai/ai.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { ReviewModule } from './app/module/review/review.module';
     MeetingScheduleModule,
     EngagementModule,
     ReviewModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [AppService],

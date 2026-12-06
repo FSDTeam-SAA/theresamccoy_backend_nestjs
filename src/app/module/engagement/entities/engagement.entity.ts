@@ -85,6 +85,52 @@ export class Engagement {
 
   @Prop({ type: Date })
   completedAt?: Date;
+
+  @Prop({ type: Date })
+  deadline?: Date;
+
+  @Prop({
+    type: [
+      {
+        title: { type: String, required: true },
+        status: { type: String, default: 'Pending' },
+      },
+    ],
+    default: [],
+  })
+  scopeSummary!: Array<{ title: string; status: string }>;
+
+  @Prop({
+    type: [
+      {
+        name: { type: String, required: true },
+        url: { type: String, required: true },
+      },
+    ],
+    default: [],
+  })
+  projectFiles!: Array<{ name: string; url: string }>;
+
+  @Prop({
+    type: [
+      {
+        title: { type: String, required: true },
+        date: { type: String },
+        completed: { type: Boolean, default: false },
+      },
+    ],
+    default: [],
+  })
+  timeline!: Array<{ title: string; date?: string; completed?: boolean }>;
+
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  declinedBy?: Types.ObjectId;
+
+  @Prop({ type: Date })
+  declinedAt?: Date;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  declineReason?: string;
 }
 export const EngagementSchema = SchemaFactory.createForClass(Engagement);
 @Schema({ timestamps: true })
@@ -105,3 +151,18 @@ export class EngagementMessage {
 }
 export const EngagementMessageSchema =
   SchemaFactory.createForClass(EngagementMessage);
+
+@Schema({ timestamps: true })
+export class SupportMessage {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  userId!: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  senderId!: Types.ObjectId;
+
+  @Prop({ required: true, maxlength: 5000 })
+  text!: string;
+}
+
+export const SupportMessageSchema =
+  SchemaFactory.createForClass(SupportMessage);

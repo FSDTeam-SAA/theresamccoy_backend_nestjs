@@ -1,12 +1,20 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import buildWhereConditions from 'src/app/helpers/buildWhereConditions';
 import paginationHelper, { IOptions } from 'src/app/helpers/pagenation';
 import { IFilterParams } from 'src/app/helpers/pick';
 
 import { User, UserDocument } from '../user/entities/user.entity';
+import {
+  ApplicationSubmission,
+  ApplicationSubmissionDocument,
+} from '../application/entities/application-submission.entity';
+import { AiService } from '../ai/ai.service';
+import { buildBookkeeperAiProfilePayload } from '../ai/ai-payload.mapper';
+import { AiCvDocument } from '../ai/ai.types';
+import { RefineCvDto } from './dto/bookkeeper-cv.dto';
 
 import {
   CreateBookkeeperAssessmentDto,
@@ -34,6 +42,11 @@ export class BookkeeperService {
 
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+
+    @InjectModel(ApplicationSubmission.name)
+    private readonly submissionModel: Model<ApplicationSubmissionDocument>,
+
+    private readonly aiService: AiService,
   ) {}
 
   // Step 1 - Personal Information
@@ -179,17 +192,31 @@ export class BookkeeperService {
 
   // Get All
 
-  async getAllBookkeepers(params: IFilterParams, options: IOptions) {
+  async getAllBookkeepers(
+    params: IFilterParams,
+    options: IOptions,
+    requesterRole?: string,
+  ) {
     const { limit, page, skip, sortBy, sortOrder } = paginationHelper(options);
 
-    const whereCondition = buildWhereConditions(params, [
-      'firstName',
-      'lastName',
-      'email',
-      'phoneNumber',
-      'city',
-      'state',
-    ]);
+    const extraConditions: Record<string, unknown> = {};
+    if (requesterRole !== 'admin') {
+      extraConditions.status = BookkeeperStatus.APPROVED;
+    }
+
+    const whereCondition = buildWhereConditions(
+      params,
+      [
+        'firstName',
+        'lastName',
+        'email',
+        'phoneNumber',
+        'city',
+        'state',
+        ...(requesterRole === 'admin' ? ['status'] : []),
+      ],
+      extraConditions,
+    );
 
     const bookkeepers = await this.bookkeeperModel
       .find(whereCondition)
@@ -279,6 +306,9 @@ export class BookkeeperService {
     files?: {
       profilePicture?: Express.Multer.File[];
       portfolioFiles?: Express.Multer.File[];
+      uploadResume?: Express.Multer.File[];
+      uploadCoverLetter?: Express.Multer.File[];
+      certificateDocuments?: Express.Multer.File[];
     },
   ) {
     const bookkeeper = await this.bookkeeperModel.findOne({ userId });
@@ -292,6 +322,9 @@ export class BookkeeperService {
     const updateData: Record<string, unknown> = { ...dto };
     delete updateData.profilePicture;
     delete updateData.portfolioFiles;
+    delete updateData.uploadResume;
+    delete updateData.uploadCoverLetter;
+    delete updateData.certificateDocuments;
 
     const profilePicture = files?.profilePicture?.[0];
     if (profilePicture) {
@@ -304,6 +337,42 @@ export class BookkeeperService {
       updateData.profilePicture = (
         await fileUpload.uploadToS3(profilePicture)
       ).url;
+    }
+
+    const resumeFile = files?.uploadResume?.[0];
+    if (resumeFile) {
+      updateData.uploadResume = (await fileUpload.uploadToS3(resumeFile)).url;
+    }
+
+    const coverLetterFile = files?.uploadCoverLetter?.[0];
+    if (coverLetterFile) {
+      updateData.uploadCoverLetter = (
+        await fileUpload.uploadToS3(coverLetterFile)
+      ).url;
+    }
+
+    const uploadedCertDocs = files?.certificateDocuments ?? [];
+    if (uploadedCertDocs.length && !dto.certifications) {
+      throw new HttpException(
+        'Certifications JSON is required when certificate documents are uploaded',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (dto.certifications) {
+      if (uploadedCertDocs.length > dto.certifications.length) {
+        throw new HttpException(
+          'Each certificate document must have a matching certification item',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      updateData.certifications = await Promise.all(
+        dto.certifications.map(async (item, index) => ({
+          ...item,
+          documentUrl: uploadedCertDocs[index]
+            ? (await fileUpload.uploadToS3(uploadedCertDocs[index])).url
+            : item.documentUrl,
+        })),
+      );
     }
 
     const uploadedFiles = files?.portfolioFiles ?? [];
@@ -424,5 +493,112 @@ export class BookkeeperService {
     }
 
     return bookkeeper;
+  }
+
+  async generateMyCv(userId: string) {
+    const bookkeeper = await this.bookkeeperModel.findOne({ userId });
+    if (!bookkeeper) {
+      throw new HttpException(
+        'Bookkeeper profile not found',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return this.generateCvForBookkeeper(bookkeeper);
+  }
+
+  async generateCvById(bookkeeperId: string) {
+    const bookkeeper = await this.bookkeeperModel.findById(bookkeeperId);
+    if (!bookkeeper) {
+      throw new HttpException('Bookkeeper not found', HttpStatus.NOT_FOUND);
+    }
+    return this.generateCvForBookkeeper(bookkeeper);
+  }
+
+  async refineMyCv(userId: string, dto: RefineCvDto) {
+    const bookkeeper = await this.bookkeeperModel.findOne({ userId });
+    if (!bookkeeper) {
+      throw new HttpException(
+        'Bookkeeper profile not found',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return this.refineCvForBookkeeper(bookkeeper, dto);
+  }
+
+  async refineCvById(bookkeeperId: string, dto: RefineCvDto) {
+    const bookkeeper = await this.bookkeeperModel.findById(bookkeeperId);
+    if (!bookkeeper) {
+      throw new HttpException('Bookkeeper not found', HttpStatus.NOT_FOUND);
+    }
+    return this.refineCvForBookkeeper(bookkeeper, dto);
+  }
+
+  private async getLatestEvaluation(userId: Types.ObjectId) {
+    const latest = await this.submissionModel
+      .findOne({ userId, calculationResult: { $ne: null } })
+      .sort({ submittedAt: -1, updatedAt: -1 })
+      .lean();
+    return latest?.calculationResult ?? null;
+  }
+
+  private async generateCvForBookkeeper(bookkeeper: BookkeeperDocument) {
+    const latestEvaluation = await this.getLatestEvaluation(bookkeeper.userId);
+    const payload = buildBookkeeperAiProfilePayload(
+      bookkeeper.toObject(),
+      latestEvaluation,
+    );
+    const generatedCv = await this.aiService.generateCv(payload);
+    const cvGeneratedAt = new Date();
+
+    await this.bookkeeperModel.updateOne(
+      { _id: bookkeeper._id },
+      { $set: { generatedCv, cvGeneratedAt } },
+    );
+
+    return {
+      bookkeeperId: bookkeeper._id,
+      cvGeneratedAt,
+      generatedCv,
+    };
+  }
+
+  private async refineCvForBookkeeper(
+    bookkeeper: BookkeeperDocument,
+    dto: RefineCvDto,
+  ) {
+    const baseCv =
+      dto.cv ?? (bookkeeper.generatedCv as AiCvDocument | undefined);
+    if (!baseCv) {
+      throw new HttpException(
+        'No generated CV found. Please generate a CV first.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const latestEvaluation = await this.getLatestEvaluation(bookkeeper.userId);
+    const profile = buildBookkeeperAiProfilePayload(
+      bookkeeper.toObject(),
+      latestEvaluation,
+    );
+
+    const refinedCv = await this.aiService.refineCv({
+      cv: baseCv,
+      scope: dto.scope,
+      index: dto.index,
+      instruction: dto.instruction,
+      profile,
+    });
+    const cvGeneratedAt = new Date();
+
+    await this.bookkeeperModel.updateOne(
+      { _id: bookkeeper._id },
+      { $set: { generatedCv: refinedCv, cvGeneratedAt } },
+    );
+
+    return {
+      bookkeeperId: bookkeeper._id,
+      cvGeneratedAt,
+      generatedCv: refinedCv,
+    };
   }
 }

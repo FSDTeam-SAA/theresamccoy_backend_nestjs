@@ -21,7 +21,7 @@ export class MultipartJsonInterceptor implements NestInterceptor {
     }
     if (typeof obj === 'object') {
       const result: Record<string, any> = {};
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+
       for (const key of Object.keys(obj)) {
         result[key] = this.cleanStringValues(obj[key]);
       }

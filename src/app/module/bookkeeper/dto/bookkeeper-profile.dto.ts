@@ -3,6 +3,7 @@ import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsInt,
   IsNumber,
@@ -59,6 +60,11 @@ export class BookkeeperCertificationDto {
   @Min(1900)
   @Max(2200)
   year?: number;
+
+  @ApiPropertyOptional({ example: 'https://example.com/cert.pdf' })
+  @IsOptional()
+  @IsUrl({ require_tld: false })
+  documentUrl?: string;
 }
 
 export class BookkeeperPortfolioDto {
@@ -83,6 +89,60 @@ export class BookkeeperPortfolioDto {
   @IsOptional()
   @IsUrl({ require_tld: false })
   fileUrl?: string;
+}
+
+export class BookkeeperWorkHistoryDto {
+  @ApiPropertyOptional({ example: 'Senior Bookkeeper' })
+  @IsString()
+  @MaxLength(200)
+  title!: string;
+
+  @ApiPropertyOptional({ example: 'Retail' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  industry?: string;
+
+  @ApiPropertyOptional({ example: 'Part-Time' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  employmentType?: string;
+
+  @ApiPropertyOptional({ example: 'Remote' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  workMode?: string;
+
+  @ApiPropertyOptional({ example: 2021 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1950)
+  @Max(2200)
+  startYear?: number;
+
+  @ApiPropertyOptional({ example: 2025 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1950)
+  @Max(2200)
+  endYear?: number;
+
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  isCurrent?: boolean;
+
+  @ApiPropertyOptional({
+    example: 'Managed full-cycle bookkeeping for retail clients.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
 }
 
 export class UpdateMyBookkeeperProfileDto {
@@ -154,6 +214,23 @@ export class UpdateMyBookkeeperProfileDto {
   @IsString({ each: true })
   skills?: string[];
 
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['QuickBooks', 'Payroll'],
+  })
+  @Transform(parseJson)
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  specializations?: string[];
+
+  @ApiPropertyOptional({ example: 'Bachelor of Business Administration' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  lastEducationalQualification?: string;
+
   @ApiPropertyOptional({ type: [BookkeeperCertificationDto] })
   @Transform(({ value }) => parseNestedArray(value, BookkeeperCertificationDto))
   @IsOptional()
@@ -197,6 +274,62 @@ export class UpdateMyBookkeeperProfileDto {
   @MaxLength(100)
   availability?: string;
 
+  @ApiPropertyOptional({ example: 'E-commerce & SaaS Bookkeeping Specialist' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  profileTagline?: string;
+
+  @ApiPropertyOptional({ example: 'B.S. in Accounting, State University' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  education?: string;
+
+  @ApiPropertyOptional({
+    example: 'Retail, Professional Services, Restaurants',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  industryExperience?: string;
+
+  @ApiPropertyOptional({ type: [BookkeeperWorkHistoryDto] })
+  @Transform(({ value }) => parseNestedArray(value, BookkeeperWorkHistoryDto))
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  workHistory?: BookkeeperWorkHistoryDto[];
+
+  @ApiPropertyOptional({ example: 'Bookkeepers Marketplace AI' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  assessmentProvider?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @Transform(parseJson)
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  assessmentHighlights?: string[];
+
+  @ApiPropertyOptional({
+    example: 'I cleaned up two years of backlogged books...',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  ownWordsQuote?: string;
+
+  @ApiPropertyOptional({ example: 'Restaurant group cleanup project' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  ownWordsContext?: string;
+
   @ApiPropertyOptional({ type: 'string', format: 'binary' })
   @IsOptional()
   profilePicture?: unknown;
@@ -209,4 +342,21 @@ export class UpdateMyBookkeeperProfileDto {
   })
   @IsOptional()
   portfolioFiles?: unknown;
+
+  @ApiPropertyOptional({ type: 'string', format: 'binary' })
+  @IsOptional()
+  uploadResume?: unknown;
+
+  @ApiPropertyOptional({ type: 'string', format: 'binary' })
+  @IsOptional()
+  uploadCoverLetter?: unknown;
+
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'string', format: 'binary' },
+    description:
+      'Certification PDF files in the same order as the certifications JSON array',
+  })
+  @IsOptional()
+  certificateDocuments?: unknown;
 }

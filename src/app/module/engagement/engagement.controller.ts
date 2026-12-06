@@ -15,6 +15,7 @@ import type { Request } from 'express';
 import AuthGuard from '../../middlewares/auth.guard';
 import {
   CreateEngagementDto,
+  DeclineEngagementDto,
   SendMessageDto,
   SignEngagementDto,
 } from './dto/create-engagement.dto';
@@ -35,10 +36,48 @@ export class EngagementController {
   list(@Req() req: Request) {
     return this.service.findAll(req.user!);
   }
+  @Get('messages/inbox')
+  @ApiOperation({
+    summary: 'Get unified chat inbox threads for the Messages page',
+  })
+  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
+  inbox(@Req() req: Request) {
+    return this.service.getMessagesInbox(req.user!);
+  }
+  @Get('support/messages')
+  @ApiOperation({
+    summary: 'Get Platform Support messages for the authenticated user',
+  })
+  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
+  supportList(@Req() req: Request, @Query('userId') userId?: string) {
+    return this.service.listSupportMessages(req.user!, userId);
+  }
+  @Post('support/messages')
+  @ApiOperation({
+    summary: 'Send a message to Platform Support (or reply as admin)',
+  })
+  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
+  supportSend(
+    @Req() req: Request,
+    @Body() dto: SendMessageDto,
+    @Query('userId') userId?: string,
+  ) {
+    return this.service.sendSupportMessage(req.user!, dto.text, userId);
+  }
   @Get(':id')
   @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
   get(@Param('id') id: string, @Req() req: Request) {
     return this.service.findOne(id, req.user!);
+  }
+  @Post(':id/decline')
+  @ApiOperation({ summary: 'Decline a pending engagement contract' })
+  @UseGuards(AuthGuard('bookkeeper', 'business'))
+  decline(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto?: DeclineEngagementDto,
+  ) {
+    return this.service.decline(id, req.user!, dto?.reason);
   }
   @Post(':id/sign')
   @UseGuards(AuthGuard('bookkeeper', 'business'))
@@ -80,6 +119,7 @@ export class EngagementController {
   }
 
   @Patch(':id/complete')
+  @UseGuards(AuthGuard('business', 'admin'))
   @ApiOperation({
     summary: 'Business owner or admin completes an active engagement',
   })
