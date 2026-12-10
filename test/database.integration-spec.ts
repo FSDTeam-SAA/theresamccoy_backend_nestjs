@@ -751,6 +751,34 @@ describe('isolated MongoDB API workflows', () => {
     expect(await total(mine + '&industry=healthcare&skill=payroll')).toBe(1);
     expect(await total(mine + '&industry=retail')).toBe(0);
     await api().get('/api/v1/bookkeeper?software=oracle').expect(400);
+    // Certification title + minimum experience filters.
+    await model('Bookkeeper').updateOne(
+      { email: 'filters@example.com' },
+      {
+        $set: {
+          yearsOfExperience: 6,
+          certifications: [{ title: 'Xero Certified Advisor', year: 2021 }],
+        },
+      },
+    );
+    expect(await total(mine + '&certification=xero')).toBe(1);
+    expect(await total(mine + '&certification=quickbooks')).toBe(0);
+    expect(await total(mine + '&minExperience=5')).toBe(1);
+    expect(await total(mine + '&minExperience=8')).toBe(0);
+    // Public sort is limited to non-private fields: sorting by email must not
+    // change the order (it falls back to createdAt) and can't probe contacts.
+    const byEmail = await api()
+      .get('/api/v1/bookkeeper?sortBy=email&sortOrder=asc')
+      .expect(200);
+    const byDefault = await api()
+      .get('/api/v1/bookkeeper?sortOrder=asc')
+      .expect(200);
+    expect(byEmail.body.data.map((b: any) => b._id)).toEqual(
+      byDefault.body.data.map((b: any) => b._id),
+    );
+    await api()
+      .get('/api/v1/bookkeeper?sortBy=hourlyRate&sortOrder=desc')
+      .expect(200);
   });
   it('enforces contract order and payment-gated messaging with a simulated verified payment', async () => {
     const business = await model('Businesswoner').create({

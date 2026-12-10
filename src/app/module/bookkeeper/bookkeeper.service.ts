@@ -37,6 +37,15 @@ import {
   BookkeeperStatus,
 } from './entities/bookkeeper.entity';
 
+/** Fields the public marketplace may sort by (never contact fields). */
+const PUBLIC_SORT_FIELDS = new Set([
+  'createdAt',
+  'hourlyRate',
+  'yearsOfExperience',
+  'projectsCompleted',
+  'firstName',
+]);
+
 /** Marketplace `software` filter value → Bookkeeper proficiency fields (DTO spellings kept). */
 const SOFTWARE_FIELDS: Record<string, string[]> = {
   quickbooks: ['quiceBooksOnline', 'quickBooksDesktop'],
@@ -220,13 +229,33 @@ export class BookkeeperService {
     options: IOptions,
     requesterRoleOrAdmin?: string | boolean,
   ) {
-    const { limit, page, skip, sortBy, sortOrder } = paginationHelper(options);
     const isAdmin =
       requesterRoleOrAdmin === 'admin' || requesterRoleOrAdmin === true;
+    const paging = paginationHelper(options);
+    const { limit, page, skip, sortOrder } = paging;
+    // Public callers may only sort by non-private fields: ordering by `email`
+    // or `phoneNumber` would let anyone infer redacted values.
+    const sortBy =
+      isAdmin || PUBLIC_SORT_FIELDS.has(paging.sortBy)
+        ? paging.sortBy
+        : 'createdAt';
 
-    const { industry, skill, software, ...plainFilters } = params;
+    const {
+      industry,
+      skill,
+      software,
+      certification,
+      minExperience,
+      ...plainFilters
+    } = params;
     const extraConditions: Record<string, unknown> = {
-      ...this.marketplaceFilterConditions(industry, skill, software),
+      ...this.marketplaceFilterConditions(
+        industry,
+        skill,
+        software,
+        certification,
+        minExperience,
+      ),
     };
     if (!isAdmin) {
       extraConditions.status = BookkeeperStatus.APPROVED;
@@ -273,6 +302,8 @@ export class BookkeeperService {
     industry: unknown,
     skill: unknown,
     software: unknown,
+    certification?: unknown,
+    minExperience?: unknown,
   ): Record<string, unknown> {
     const contains = (value: string) => ({
       $regex: escapeSearch(value.trim()),
@@ -289,6 +320,17 @@ export class BookkeeperService {
           (field) => ({ [field]: contains(skill) }),
         ),
       });
+    }
+    if (typeof certification === 'string' && certification.trim()) {
+      and.push({ 'certifications.title': contains(certification) });
+    }
+    const years = Number(minExperience);
+    if (
+      minExperience !== undefined &&
+      minExperience !== '' &&
+      Number.isFinite(years)
+    ) {
+      and.push({ yearsOfExperience: { $gte: Math.max(0, years) } });
     }
     if (typeof software === 'string' && software.trim()) {
       const fields = SOFTWARE_FIELDS[software.trim().toLowerCase()];

@@ -145,9 +145,9 @@ There are two limiters. A `429` returns `message: "Too many requests…"`.
 ### 2.2 Public marketplace and site
 | Page | Endpoint | Notes |
 |---|---|---|
-| Marketplace list | `GET /bookkeeper` | `?searchTerm=&firstName=&lastName=&city=&state=&zipCode=&industry=&skill=&software=&page=&limit=&sortBy=&sortOrder=`. Returns **approved** bookkeepers only. |
+| Marketplace list | `GET /bookkeeper` | `?searchTerm=&firstName=&lastName=&city=&state=&zipCode=&industry=&skill=&software=&certification=&minExperience=&page=&limit=&sortBy=&sortOrder=`. Returns **approved** bookkeepers only. Public `sortBy` is limited to `createdAt`, `hourlyRate`, `yearsOfExperience`, `projectsCompleted` and `firstName`; any other value silently falls back to `createdAt` (sorting by contact fields would leak them). |
 | Bookkeeper profile | `GET /bookkeeper/:id` | Profile `_id`. 404 unless approved. Includes `generatedCv`, `skills`, `certifications`, `portfolio`, `assessmentHighlights`, `ownWordsQuote`, `workHistory`. |
-| Profile reviews | `GET /reviews/user/:userId` | Returns `{ data, summary: { averageRating, totalReviews } }`. |
+| Profile reviews | `GET /reviews/user/:userId` | Returns `data: Review[]` and **`meta: { averageRating, totalReviews }`** (the rating summary is in `meta`, not a separate field). `GET /reviews/me` has the same shape. |
 | CMS page content | `GET /content/:slug` | `slug` is one of `home`, `about`, `training`, `apply`, `contact`. 404 while unpublished; fall back to static copy. |
 | Training catalog | `GET /course/catalog/public` | Published courses. |
 | Pricing plans | `GET /subscribe`, `GET /subscribe/:id` | |
@@ -156,6 +156,8 @@ There are two limiters. A `429` returns `message: "Too many requests…"`.
 Marketplace filter values:
 - **`industry`:** partial match on industry experience, e.g. `healthcare`.
 - **`skill`:** partial match on skills, specializations or core bookkeeping skills, e.g. `payroll`.
+- **`certification`:** partial match on a certification title, e.g. `xero`.
+- **`minExperience`:** minimum `yearsOfExperience` (number).
 - **`software`:** one of `quickbooks`, `xero`, `freshbooks`, `wave`, `excel`, `bill`, `gusto`. Any other value returns 400.
 
 ---
