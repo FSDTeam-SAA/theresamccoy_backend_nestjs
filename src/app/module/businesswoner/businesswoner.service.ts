@@ -5,6 +5,7 @@ import buildWhereConditions from 'src/app/helpers/buildWhereConditions';
 import paginationHelper, { IOptions } from 'src/app/helpers/pagenation';
 import { IFilterParams } from 'src/app/helpers/pick';
 import { User, UserDocument } from '../user/entities/user.entity';
+import { DomainEvents } from '../../events/domain-events';
 import { CreateBusinesswonerDto } from './dto/create-businesswoner.dto';
 import { UpdateBusinesswonerDto } from './dto/update-businesswoner.dto';
 import {
@@ -21,6 +22,8 @@ export class BusinesswonerService {
 
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+
+    private readonly events: DomainEvents,
   ) {}
 
   async createBusinesswoner(
@@ -118,6 +121,11 @@ export class BusinesswonerService {
     if (!result)
       throw new HttpException('Businesswoner not found', HttpStatus.NOT_FOUND);
 
+    this.events.emit('business.reviewed', {
+      businessId: String(result._id),
+      userId: String(result.userId),
+      status: 'approved',
+    });
     return result;
   }
 
@@ -137,6 +145,11 @@ export class BusinesswonerService {
     if (!result)
       throw new HttpException('Businesswoner not found', HttpStatus.NOT_FOUND);
 
+    this.events.emit('business.reviewed', {
+      businessId: String(result._id),
+      userId: String(result.userId),
+      status: 'rejected',
+    });
     return result;
   }
 

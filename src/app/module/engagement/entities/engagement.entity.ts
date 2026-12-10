@@ -86,6 +86,10 @@ export class Engagement {
   @Prop({ type: Date })
   paidAt?: Date;
 
+  /** Reminder keys already sent (e.g. `sign:contacted`, `payment`) — keeps cron jobs idempotent. */
+  @Prop({ type: [String], default: [] })
+  remindersSent!: string[];
+
   @Prop({ unique: true, sparse: true })
   stripePaymentIntentId?: string;
 

@@ -27,6 +27,7 @@ import {
   BookkeeperDocument,
 } from '../bookkeeper/entities/bookkeeper.entity';
 import { AiService } from '../ai/ai.service';
+import { DomainEvents } from '../../events/domain-events';
 import { buildAssessmentEvaluatePayload } from '../ai/ai-payload.mapper';
 
 import { CreateSubmissionDto } from './dto/user/create-submission.dto';
@@ -55,6 +56,8 @@ export class ApplicationSubmissionService {
     private readonly bookkeeperModel: Model<BookkeeperDocument>,
 
     private readonly aiService: AiService,
+
+    private readonly events: DomainEvents,
   ) {}
 
   /**
@@ -270,7 +273,14 @@ export class ApplicationSubmissionService {
 
     submission.submittedAt = new Date();
 
-    return submission.save();
+    const saved = await submission.save();
+    this.events.emit('assessment.scored', {
+      submissionId: String(saved._id),
+      userId: String(saved.userId),
+      formTitle: form.title,
+      score: saved.score ?? undefined,
+    });
+    return saved;
   }
 
   /**

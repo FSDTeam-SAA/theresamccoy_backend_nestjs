@@ -21,6 +21,9 @@ import {
 import type { Request, Response } from 'express';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import AuthGuard from 'src/app/middlewares/auth.guard';
+import { RecaptchaProtected } from 'src/app/middlewares/recaptcha.guard';
+import { CredentialThrottle } from 'src/app/throttle/throttle.config';
+import { SkipThrottle } from '@nestjs/throttler';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -28,6 +31,8 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @RecaptchaProtected('register')
+  @CredentialThrottle('ip')
   @HttpCode(HttpStatus.CREATED)
   async register(@Body() CreateAuthDto: CreateAuthDto) {
     const result = await this.authService.register(CreateAuthDto);
@@ -38,7 +43,38 @@ export class AuthController {
     };
   }
 
+  @Post('verify-email')
+  @CredentialThrottle()
+  @ApiOperation({
+    summary: 'Confirm the 6-digit email verification code sent at registration',
+    description:
+      'Not the password-reset flow (that is POST /auth/verify). Login returns 403 with code EMAIL_NOT_VERIFIED until this succeeds.',
+  })
+  @ApiBody({ type: VerifyEmailDto })
+  @HttpCode(HttpStatus.OK)
+  async confirmEmail(@Body() dto: VerifyEmailDto) {
+    return {
+      message: 'Email verified successfully',
+      data: await this.authService.confirmEmailVerification(dto.email, dto.otp),
+    };
+  }
+
+  @Post('resend-verification')
+  @CredentialThrottle()
+  @ApiOperation({
+    summary: 'Resend the email verification code (60-second cooldown)',
+  })
+  @ApiBody({ type: ForgotPasswordDto })
+  @HttpCode(HttpStatus.OK)
+  async resendVerification(@Body() dto: ForgotPasswordDto) {
+    return {
+      message: 'Verification code requested',
+      data: await this.authService.resendEmailVerification(dto.email),
+    };
+  }
+
   @Post('login')
+  @CredentialThrottle()
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() createAuthDto: LoginAuthDto,
@@ -53,6 +89,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @SkipThrottle()
   @ApiOperation({
     summary:
       'Refresh access token using the login cookie (no token input required)',
@@ -68,6 +105,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @SkipThrottle()
   @ApiOperation({ summary: 'Clear the refresh-token session cookie' })
   @HttpCode(HttpStatus.OK)
   logout(@Res({ passthrough: true }) res: Response) {
@@ -76,6 +114,7 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @CredentialThrottle()
   @ApiOperation({ summary: 'Send password reset OTP to email' })
   @ApiBody({ type: ForgotPasswordDto })
   @HttpCode(HttpStatus.OK)
@@ -89,6 +128,7 @@ export class AuthController {
   }
 
   @Post('verify')
+  @CredentialThrottle()
   @ApiOperation({ summary: 'Verify OTP sent to email' })
   @ApiBody({ type: VerifyEmailDto })
   @HttpCode(HttpStatus.OK)
@@ -104,6 +144,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @CredentialThrottle()
   @ApiOperation({ summary: 'Reset password after OTP verification' })
   @ApiBody({ type: ResetPasswordDto })
   @HttpCode(HttpStatus.OK)
@@ -120,6 +161,7 @@ export class AuthController {
   }
 
   @Post('change-password')
+  @CredentialThrottle('ip')
   @UseGuards(AuthGuard('bookkeeper', 'business', 'admin'))
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Change password for logged in user' })

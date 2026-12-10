@@ -26,6 +26,7 @@ import {
   EngagementMessage,
 } from './entities/engagement.entity';
 import { SupportService } from '../support/support.service';
+import { DomainEvents, EngagementFact, idOf } from '../../events/domain-events';
 export function calculateFee(projectValue: number) {
   if (
     !Number.isFinite(projectValue) ||
@@ -61,7 +62,23 @@ export class EngagementService {
     @InjectModel(EngagementMessage.name)
     private readonly messages: Model<EngagementMessage>,
     private readonly support: SupportService,
+    private readonly events: DomainEvents,
   ) {}
+
+  /** Common engagement payload for domain events (User ids, never contacts). */
+  private fact(engagement: {
+    _id: unknown;
+    businessId: unknown;
+    bookkeeperId: unknown;
+    projectTitle?: string;
+  }): EngagementFact {
+    return {
+      engagementId: idOf(engagement._id),
+      businessUserId: idOf(engagement.businessId),
+      bookkeeperUserId: idOf(engagement.bookkeeperId),
+      projectTitle: engagement.projectTitle,
+    };
+  }
 
   async create(dto: CreateEngagementDto, actor: JwtPayload) {
     if (actor.role !== 'admin') throw new ForbiddenException();
@@ -87,7 +104,7 @@ export class EngagementService {
     if (!business || !bookkeeper)
       throw new NotFoundException('Participant profile missing');
     try {
-      return await this.engagements.create({
+      const created = await this.engagements.create({
         meetingId: meeting._id,
         requestId: request._id,
         businessId: business.userId,
@@ -107,6 +124,8 @@ export class EngagementService {
         paymentStatus: 'unpaid',
         contactUnlocked: false,
       });
+      this.events.emit('engagement.created', this.fact(created));
+      return created;
     } catch (error) {
       if ((error as { code?: number }).code === 11000)
         throw new ConflictException(
@@ -182,6 +201,11 @@ export class EngagementService {
     );
     if (!result)
       throw new ConflictException('Contract cannot be signed at this stage');
+    this.events.emit('engagement.signed', {
+      ...this.fact(result),
+      signerRole: isBookkeeper ? 'bookkeeper' : 'business',
+      status: result.status,
+    });
     return result;
   }
 
@@ -272,6 +296,8 @@ export class EngagementService {
     );
     if (!result.modifiedCount)
       throw new ConflictException('Engagement cannot be activated');
+    // Emitted only on the transition, so duplicate webhooks don't re-notify.
+    this.events.emit('engagement.payment_succeeded', this.fact(engagement));
   }
 
   private async requireActive(id: string, actor: JwtPayload) {
@@ -329,6 +355,10 @@ export class EngagementService {
       { new: true },
     );
     if (!result) throw new ConflictException('Engagement status changed');
+    this.events.emit('engagement.declined', {
+      ...this.fact(result),
+      declinedByUserId: actor.id,
+    });
     return result;
   }
 
@@ -413,14 +443,25 @@ export class EngagementService {
   }
 
   async sendMessage(id: string, actor: JwtPayload, text: string) {
-    await this.requireActive(id, actor);
+    const engagement = await this.requireActive(id, actor);
     if (!text.trim() || text.length > 5000)
       throw new BadRequestException('Message must contain 1–5000 characters');
-    return this.messages.create({
+    const message = await this.messages.create({
       engagementId: id,
       senderId: actor.id,
       text: text.trim(),
     });
+    const fact = this.fact(engagement);
+    this.events.emit('engagement.message_sent', {
+      engagementId: fact.engagementId,
+      senderId: actor.id,
+      recipientId:
+        fact.businessUserId === actor.id
+          ? fact.bookkeeperUserId
+          : fact.businessUserId,
+      projectTitle: fact.projectTitle,
+    });
+    return message;
   }
 
   async listMessages(id: string, actor: JwtPayload, before?: string) {
@@ -497,6 +538,7 @@ export class EngagementService {
       { new: true },
     );
     if (!result) throw new ConflictException('Engagement status changed');
+    this.events.emit('engagement.completed', this.fact(result));
     return result;
   }
 }

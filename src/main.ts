@@ -1,5 +1,6 @@
 import { setupApiDocumentation } from './app/swagger/document';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
 import { ValidationPipe } from '@nestjs/common';
@@ -12,10 +13,17 @@ dotenv.config();
 
 async function bootstrap() {
   validateProductionEnvironment(process.env);
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['error', 'warn'],
     rawBody: true,
   });
+
+  // Behind Nginx/Docker the client IP arrives in X-Forwarded-For; rate limiting
+  // and reCAPTCHA remoteip need it. Only enable for a known proxy hop count/subnet.
+  if (config.trustProxy) {
+    const hops = Number(config.trustProxy);
+    app.set('trust proxy', Number.isInteger(hops) ? hops : config.trustProxy);
+  }
 
   app.use(cookieParser());
   app.enableCors({

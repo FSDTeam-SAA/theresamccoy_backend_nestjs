@@ -8,12 +8,14 @@ import { Model, Types } from 'mongoose';
 import { User } from '../user/entities/user.entity';
 import { SupportMessage } from './support.entity';
 import { JwtPayload } from '../../middlewares/auth.guard';
+import { DomainEvents } from '../../events/domain-events';
 @Injectable()
 export class SupportService {
   constructor(
     @InjectModel(SupportMessage.name)
     private readonly messages: Model<SupportMessage>,
     @InjectModel(User.name) private readonly users: Model<User>,
+    private readonly events: DomainEvents,
   ) {}
   private async target(userId: string) {
     if (!Types.ObjectId.isValid(userId))
@@ -29,12 +31,17 @@ export class SupportService {
   async send(userId: string, actor: JwtPayload, text: string) {
     await this.target(userId);
     if (!text.trim()) throw new BadRequestException('Message is required');
-    return this.messages.create({
+    const message = await this.messages.create({
       userId,
       senderId: actor.id,
       text: text.trim(),
       fromAdmin: actor.role === 'admin',
     });
+    this.events.emit('support.message_sent', {
+      userId: String(userId),
+      fromAdmin: message.fromAdmin,
+    });
+    return message;
   }
   async list(userId: string, before?: string) {
     await this.target(userId);

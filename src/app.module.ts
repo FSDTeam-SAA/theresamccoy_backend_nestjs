@@ -1,6 +1,12 @@
 import { SupportModule } from './app/module/support/support.module';
 import { ContentModule } from './app/module/content/content.module';
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { throttlerOptions } from './app/throttle/throttle.config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { EventsModule } from './app/events/events.module';
+import { NotificationModule } from './app/module/notification/notification.module';
 import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
@@ -29,6 +35,10 @@ import { AiModule } from './app/module/ai/ai.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     MongooseModule.forRoot(config.mongoUri),
+    ThrottlerModule.forRoot(throttlerOptions()),
+    ScheduleModule.forRoot(),
+    EventsModule,
+    NotificationModule,
     SupportModule,
     ContentModule,
     UserModule,
@@ -51,6 +61,6 @@ import { AiModule } from './app/module/ai/ai.module';
     AiModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

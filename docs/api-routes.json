@@ -63,6 +63,20 @@
     "file": "src/app/module/application/admin-application-submission.controller.ts"
   },
   {
+    "method": "POST",
+    "endpoint": "/api/v1/admin/application-submissions/:id/evaluate-ai",
+    "roles": "admin",
+    "body": "—",
+    "file": "src/app/module/application/admin-application-submission.controller.ts"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/applications/forms",
+    "roles": "bookkeeper",
+    "body": "—",
+    "file": "src/app/module/application/application.controller.ts"
+  },
+  {
     "method": "GET",
     "endpoint": "/api/v1/applications/forms/published",
     "roles": "bookkeeper",
@@ -102,6 +116,20 @@
     "endpoint": "/api/v1/auth/register",
     "roles": "Public",
     "body": "CreateAuthDto",
+    "file": "src/app/module/auth/auth.controller.ts"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/auth/verify-email",
+    "roles": "Public",
+    "body": "VerifyEmailDto",
+    "file": "src/app/module/auth/auth.controller.ts"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/auth/resend-verification",
+    "roles": "Public",
+    "body": "ForgotPasswordDto",
     "file": "src/app/module/auth/auth.controller.ts"
   },
   {
@@ -225,9 +253,37 @@
   },
   {
     "method": "POST",
+    "endpoint": "/api/v1/bookkeeper/profile/me/cv/generate",
+    "roles": "bookkeeper",
+    "body": "—",
+    "file": "src/app/module/bookkeeper/bookkeeper.controller.ts"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookkeeper/profile/me/cv/refine",
+    "roles": "bookkeeper",
+    "body": "RefineCvDto",
+    "file": "src/app/module/bookkeeper/bookkeeper.controller.ts"
+  },
+  {
+    "method": "POST",
     "endpoint": "/api/v1/bookkeeper/profile/me/application/submit",
     "roles": "bookkeeper",
     "body": "—",
+    "file": "src/app/module/bookkeeper/bookkeeper.controller.ts"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookkeeper/:id/cv/generate",
+    "roles": "admin",
+    "body": "—",
+    "file": "src/app/module/bookkeeper/bookkeeper.controller.ts"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookkeeper/:id/cv/refine",
+    "roles": "admin",
+    "body": "RefineCvDto",
     "file": "src/app/module/bookkeeper/bookkeeper.controller.ts"
   },
   {
@@ -596,6 +652,20 @@
   },
   {
     "method": "GET",
+    "endpoint": "/api/v1/course/:courseId/lesson/:lessonId/note",
+    "roles": "bookkeeper",
+    "body": "—",
+    "file": "src/app/module/course/course.controller.ts"
+  },
+  {
+    "method": "PUT",
+    "endpoint": "/api/v1/course/:courseId/lesson/:lessonId/note",
+    "roles": "bookkeeper",
+    "body": "{ note: string }",
+    "file": "src/app/module/course/course.controller.ts"
+  },
+  {
+    "method": "GET",
     "endpoint": "/api/v1/dashboard/me",
     "roles": "business, bookkeeper",
     "body": "—",
@@ -616,6 +686,20 @@
     "file": "src/app/module/dashboard/dashboard.controller.ts"
   },
   {
+    "method": "GET",
+    "endpoint": "/api/v1/dashboard/bookkeeper",
+    "roles": "bookkeeper",
+    "body": "—",
+    "file": "src/app/module/dashboard/dashboard.controller.ts"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/dashboard/business",
+    "roles": "business",
+    "body": "—",
+    "file": "src/app/module/dashboard/dashboard.controller.ts"
+  },
+  {
     "method": "POST",
     "endpoint": "/api/v1/engagement",
     "roles": "admin",
@@ -627,6 +711,27 @@
     "endpoint": "/api/v1/engagement",
     "roles": "admin, business, bookkeeper",
     "body": "—",
+    "file": "src/app/module/engagement/engagement.controller.ts"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/engagement/messages/inbox",
+    "roles": "admin, business, bookkeeper",
+    "body": "—",
+    "file": "src/app/module/engagement/engagement.controller.ts"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/engagement/support/messages",
+    "roles": "admin, business, bookkeeper",
+    "body": "—",
+    "file": "src/app/module/engagement/engagement.controller.ts"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/engagement/support/messages",
+    "roles": "admin, business, bookkeeper",
+    "body": "SendMessageDto",
     "file": "src/app/module/engagement/engagement.controller.ts"
   },
   {
@@ -648,6 +753,13 @@
     "endpoint": "/api/v1/engagement/:id",
     "roles": "admin, business, bookkeeper",
     "body": "—",
+    "file": "src/app/module/engagement/engagement.controller.ts"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/engagement/:id/decline",
+    "roles": "bookkeeper, business",
+    "body": "DeclineEngagementDto",
     "file": "src/app/module/engagement/engagement.controller.ts"
   },
   {
@@ -749,6 +861,34 @@
     "file": "src/app/module/meeting-schedule/meeting-schedule.controller.ts"
   },
   {
+    "method": "GET",
+    "endpoint": "/api/v1/notifications",
+    "roles": "bookkeeper, business, admin",
+    "body": "—",
+    "file": "src/app/module/notification/notification.controller.ts"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/notifications/unread-count",
+    "roles": "bookkeeper, business, admin",
+    "body": "—",
+    "file": "src/app/module/notification/notification.controller.ts"
+  },
+  {
+    "method": "PATCH",
+    "endpoint": "/api/v1/notifications/read-all",
+    "roles": "bookkeeper, business, admin",
+    "body": "—",
+    "file": "src/app/module/notification/notification.controller.ts"
+  },
+  {
+    "method": "PATCH",
+    "endpoint": "/api/v1/notifications/:id/read",
+    "roles": "bookkeeper, business, admin",
+    "body": "—",
+    "file": "src/app/module/notification/notification.controller.ts"
+  },
+  {
     "method": "POST",
     "endpoint": "/api/v1/payment/:subscribeId",
     "roles": "business, bookkeeper",
@@ -787,7 +927,7 @@
     "method": "POST",
     "endpoint": "/api/v1/request/:bookkeeperId",
     "roles": "business",
-    "body": "—",
+    "body": "CreateRequestDto",
     "file": "src/app/module/request/request.controller.ts"
   },
   {

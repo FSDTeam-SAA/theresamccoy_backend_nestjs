@@ -1,5 +1,6 @@
 import { MeetingScheduleService } from './meeting-schedule.service';
 import { Model } from 'mongoose';
+import { DomainEvents } from '../../events/domain-events';
 describe('pre-meeting workflow', () => {
   it('rejects pending and rejected requests', async () => {
     for (const status of ['pending', 'rejected']) {
@@ -11,6 +12,7 @@ describe('pre-meeting workflow', () => {
         } as unknown as Model<any>,
         {} as Model<any>,
         {} as Model<any>,
+        { emit: jest.fn() } as unknown as DomainEvents,
       );
       await expect(
         service.scheduleMeeting('request', {
@@ -38,6 +40,7 @@ describe('pre-meeting workflow', () => {
       } as unknown as Model<any>,
       {} as Model<any>,
       {} as Model<any>,
+      { emit: jest.fn() } as unknown as DomainEvents,
     );
     await expect(
       service.changeMeetingStatus('507f1f77bcf86cd799439011', 'invalid', {
@@ -83,6 +86,7 @@ describe('meeting status participant authorization', () => {
       } as unknown as Model<any>,
       profile as unknown as Model<any>,
       profile as unknown as Model<any>,
+      { emit: jest.fn() } as unknown as DomainEvents,
     );
     return { service, update, profile, user: { id: 'user', role } };
   }

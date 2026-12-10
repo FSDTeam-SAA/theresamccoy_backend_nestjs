@@ -1,269 +1,398 @@
-# Frontend API Integration Guide — Bookkeepers Marketplace (`theresamccoy_backend_nestjs`)
+# Frontend Integration Guide: Bookkeepers Marketplace API
 
-> **Version:** 3.0 — **Production Ready (All 21 Figma Screens + 3 AI Service APIs Mapped)**  
-> **Swagger UI:** `http://localhost:5000/api/docs`  
-> **API Base URL:** `http://localhost:5000/api/v1`
+> **Version:** 4.0 (2026-12-10). This replaces v3.0, which had wrong port, reset-password, cookie and status details.
+> **Source of truth:** the code. This guide is checked against `docs/api-routes.json` (162 routes), which is generated from the live Swagger document.
+> **Base URL (local):** `http://localhost:5001/api/v1` · **Swagger UI:** `http://localhost:5001/api/docs` · **OpenAPI JSON:** `/api/docs-json`
+> **Business scope:** the client proposal *"The Bookkeepers Marketplace Platform"*. Its two user journeys structure this guide (§3 and §4).
+
+| App | Port | Roles | Env var for the API |
+|---|---|---|---|
+| Website (public + auth) | 3000 | anyone | `NEXT_PUBLIC_API_URL` |
+| Business-owner dashboard | 3001 | `business` | `NEXT_PUBLIC_API_URL` |
+| Bookkeeper dashboard | 3002 | `bookkeeper` | `NEXT_PUBLIC_API_URL` |
+| Admin dashboard | 3003 | `admin` | `NEXT_PUBLIC_BACKEND_API_URL` |
+
+**What changed since v3.0:**
+- port **5001**
+- reset-password needs `resetToken`
+- the refresh cookie is `SameSite=Lax`
+- engagements have an `awaiting_payment` status
+- admin lists bookkeepers with `/bookkeeper/admin/all`
+- the canonical support routes are `/support/*`
+- new in v4: email verification (§2.1), rate limits (§1.6), reCAPTCHA (§1.7), notifications (§5) and error `code`s (§1.3)
 
 ---
 
-## 1. Global Conventions (Must Read First)
+## 1. Global conventions (read these first)
 
-### 1.1 Authentication & Tokens
-- **Access Token:** Returned by `POST /api/v1/auth/login` inside `data.accessToken`.
-  - Send on every protected endpoint:
-    ```http
-    Authorization: Bearer <accessToken>
-    ```
-- **Refresh Token:** Set automatically by `POST /api/v1/auth/login` as an `httpOnly`, `sameSite: 'strict'`, `secure: true` cookie (`refreshToken`).
-  - Frontend **must** enable **`credentials: 'include'` (`fetch`) / `withCredentials: true` (`axios`)** so cookies are sent on `POST /api/v1/auth/refresh` and `POST /api/v1/auth/logout`.
-- **Roles:** `'bookkeeper' | 'business' | 'admin'`
+### 1.1 Authentication
+- **Access token:** `POST /auth/login` returns it as `data.accessToken`. Send it as `Authorization: Bearer <token>`. Its lifetime is `ACCESS_TOKEN_EXPIRES` (`1h` recommended).
+- **Refresh token:** an **httpOnly cookie** named `refreshToken`, set by login.
+  - `Path=/`, `SameSite=Lax` (configurable with `REFRESH_COOKIE_SAME_SITE`), `Secure` only in production.
+  - `POST /auth/refresh` reads the cookie and returns `{ accessToken }`. The refresh token is not rotated.
+  - Password change or reset bumps `tokenVersion`, which invalidates every token issued before.
+- **Recommended frontend pattern (NextAuth):**
+  - Login runs on the Next server inside `authorize()`, so the browser never receives the cookie.
+  - In `authorize()`, read `refreshToken` from the `Set-Cookie` header and store it in the encrypted NextAuth JWT.
+  - In the `jwt` callback, refresh on the server: call `POST /auth/refresh` with the header `Cookie: refreshToken=<value>` when less than 60 s of the access token remain.
+  - This also prevents the localhost apps from overwriting each other's cookie, since cookies are not isolated by port.
+- **Logout:** `POST /auth/logout` clears the cookie. With server-side refresh, signing out of NextAuth is enough.
+- **Roles:** `'bookkeeper' | 'business' | 'admin'`. Self-registration only allows `bookkeeper` or `business`.
+- **Auth guard behaviour:** every request reloads the user. A suspended user, or a stale `tokenVersion`, gets **401**. The role is always taken from the database, not from the token.
+- **Login response:** `data.user` is returned **without** `email`, `phoneNumber` and `address` (contact redaction runs before authentication). Call `GET /user/profile` to get them.
 
-### 1.2 Standard Response & Error Format
-Every JSON success response is wrapped by `UtilsInterceptor`:
+### 1.2 Success envelope
 ```json
-{
-  "statusCode": 200,
-  "success": true,
-  "message": "Human readable message",
-  "meta": { "page": 1, "limit": 10, "total": 42 },
-  "data": {}
-}
+{ "statusCode": 200, "success": true, "message": "…", "meta": { "page": 1, "limit": 10, "total": 42 }, "data": {} }
 ```
-Errors follow `GlobalExceptionFilter`:
+- `meta` is present only on paginated lists.
+- Unwrap `data` and `meta` in one place: the HTTP client.
+
+### 1.3 Error envelope and error codes
 ```json
-{
-  "success": false,
-  "statusCode": 400,
-  "message": "Validation / Error message",
-  "errorSources": [{ "path": "fieldName", "message": "Reason" }]
-}
+{ "success": false, "statusCode": 403, "message": "Verify your email before signing in",
+  "errorSources": [{ "path": "", "message": "…" }], "code": "EMAIL_NOT_VERIFIED" }
 ```
+- `errorSources[].path` names the failing field for validation errors. Map it onto your form fields.
+- `code` appears only when the server gives a stable reason. Branch on `code`, never on `message`.
 
-### 1.3 Automatic Contact Privacy Redaction
-`redactContacts()` strips `email`, `phone`, `phoneNumber`, `businessEmail`, `businessPhoneNumber`, `address`, `businessLocation`, `website`, `linkedInProfile`, `uploadResume`, `uploadAssessment` from responses unless:
-- Caller is `admin`, OR
-- Caller is viewing their **own** profile/record, OR
-- Calling `GET /api/v1/engagement/:id/contacts` **after** contract signing + Stripe payment completes.
-
-### 1.4 Strict DTO Whitelisting
-`ValidationPipe({ whitelist: true, transform: true })` strips unknown properties. Always send the exact field names listed in this guide.
-
----
-
-## 2. Public & Authentication Pages (Figma Images 1–2)
-
-### 2.1 Auth Pages (Image 1)
-
-| Figma Page | Method & Endpoint | Auth | Request Body | Response / Behavior |
-|---|---|---|---|---|
-| **Sign Up / Create Account** | `POST /api/v1/auth/register` | Public | `{ firstName, lastName, email, password, role }` (`role`: `'bookkeeper' \| 'business'`, min password `6`) | Returns created `user` |
-| **Sign In** | `POST /api/v1/auth/login` | Public | `{ email, password }` | Returns `{ accessToken, user }` + sets `refreshToken` cookie |
-| **Auto Refresh (on 401)** | `POST /api/v1/auth/refresh` | Cookie | *(none)* | Returns `{ accessToken }` |
-| **Forgot Password** | `POST /api/v1/auth/forgot-password` | Public | `{ email }` | Sends 6-digit OTP to email |
-| **Verify OTP** | `POST /api/v1/auth/verify` | Public | `{ email, otp }` | Verifies OTP |
-| **Reset Password** | `POST /api/v1/auth/reset-password` | Public | `{ email, newPassword }` | Resets password → show success screen |
-| **Log Out (Sidebar)** | `POST /api/v1/auth/logout` | Public | *(none)* | Clears `refreshToken` cookie; clear local token |
-
-### 2.2 Public Marketing & Marketplace Pages (Image 2)
-
-| Figma Page | Method & Endpoint | Auth | Query / Body | Notes |
-|---|---|---|---|---|
-| **Find a Bookkeeper / Directory** | `GET /api/v1/bookkeeper` | Public | `?searchTerm=&firstName=&lastName=&city=&state=&zipCode=&page=1&limit=10&sortBy=createdAt&sortOrder=desc` | Returns **only `approved`** bookkeepers for public/non-admin callers; private contacts redacted |
-| **Bookkeeper Public Profile** | `GET /api/v1/bookkeeper/:id` | Public | `:id` = Bookkeeper `_id` | Returns public profile, skills, certifications, portfolio, `generatedCv` |
-| **Public Profile Reviews** | `GET /api/v1/reviews/user/:userId` | Public | `:userId` = Bookkeeper's `userId` (User `_id`) | Returns `{ data, summary: { averageRating, totalReviews } }` with `engagementId.projectTitle` |
-| **Contact Us** | `POST /api/v1/contact` | Public | `{ fullName, email, phoneNumber?, message? }` | Saves contact inquiry |
-| **Subscription / Pricing Plans** | `GET /api/v1/subscribe` | Public | `?searchTerm=&planName=&page=1&limit=10` | Lists plans |
-
----
-
-## 3. Bookkeeper Portal (Figma Images 3–19)
-
-### 3.1 Dashboard Overview (Image 3)
-- **Endpoint:** `GET /api/v1/dashboard/bookkeeper` (`bookkeeper`)
-- **Returns in a single call:**
-  - `bookkeeperId`, `marketplaceStatus`, `availability`, `vettingStatus`
-  - `assessmentScore` (from AI evaluation)
-  - `profileCompletion`: `{ percentage, checklist: { workExperience, certifications, portfolioSamples, hourlyRateSet } }`
-  - `trainingProgress`: `{ enrolledCourses, completedCourses, totalLessons, completedLessons, remainingLessons, percentage }`
-  - `assessments`: `[{ formId, title, status, score }]`
-  - `activeProjectsCount`, `pendingRequestsCount`
-  - `recentMessages`: latest 5 messages across active engagements
-
----
-
-### 3.2 Profile & Skills — View, Edit & AI CV (Images 4–5)
-
-| Figma UI Action | Method & Endpoint | Auth | Payload / Notes |
-|---|---|---|---|
-| **View Profile & Skills** | `GET /api/v1/bookkeeper/profile/me` | `bookkeeper` | Returns full Bookkeeper profile, `userId`, `generatedCv`, `assessmentHighlights`, `ownWordsQuote`, `workHistory` |
-| **Edit & Save Profile & Skills** | `PATCH /api/v1/bookkeeper/profile/me` | `bookkeeper` | `multipart/form-data` (fields below) |
-| **AI Generate Vetted CV** *(AI API)* | `POST /api/v1/bookkeeper/profile/me/cv/generate` | `bookkeeper` | Empty body `{}` → calls AI `/api/v1/cv/generate`, stores & returns `{ bookkeeperId, cvGeneratedAt, generatedCv }` |
-| **AI Refine CV Section** *(AI API)* | `POST /api/v1/bookkeeper/profile/me/cv/refine` | `bookkeeper` | `{ scope, index?, instruction, cv? }` → calls AI `/api/v1/cv/refine`, updates & returns `{ bookkeeperId, cvGeneratedAt, generatedCv }` |
-
-#### `PATCH /api/v1/bookkeeper/profile/me` (`multipart/form-data`)
-- **Text fields (all optional):** `firstName`, `lastName`, `email`, `phoneNumber`, `city`, `state`, `professionalTitle`, `profileTagline`, `professionalBio`, `education`, `lastEducationalQualification`, `industryExperience`, `assessmentProvider`, `ownWordsQuote`, `ownWordsContext`, `hourlyRate`, `projectsCompleted`, `yearsOfExperience`, `availability`
-- **JSON-stringified array fields:**
-  - `languages`: `'["English","Mandarin"]'`
-  - `skills`: `'["Inventory Reconciliation","Month-end Close"]'`
-  - `specializations`: `'["QuickBooks","Payroll"]'`
-  - `assessmentHighlights`: `'["Overall assessment score: 72.22"]'`
-  - `certifications`: `'[{"title":"Xero Certified Advisor","issuer":"Xero","year":2021,"documentUrl":"..."}]'`
-  - `portfolio`: `'[{"title":"DTC Fashion Brand","description":"...","department":"E-commerce & Retail","fileUrl":"..."}]'`
-  - `workHistory`: `'[{"title":"Senior Bookkeeper","industry":"Retail","employmentType":"Part-Time","workMode":"Remote","startYear":2021,"endYear":2025,"isCurrent":false,"description":"..."}]'`
-- **File fields:**
-  - `profilePicture` (single image)
-  - `uploadResume` (single PDF/DOCX)
-  - `uploadCoverLetter` (single PDF/DOCX)
-  - `portfolioFiles` (PDFs in same index order as `portfolio`)
-  - `certificateDocuments` (PDFs in same index order as `certifications`)
-
-#### Valid `scope` values for `POST .../cv/refine`
-`full` | `headline` | `chips` | `summary` | `coreCompetencies` | `assessment` | `industriesServed` | `experience` | `ownWords` | `education`
-
----
-
-### 3.3 Bookkeeper Onboarding Wizard (5 Steps — Images 12–14) & Single-Page Application (Images 15–16)
-
-#### Option A: 5-Step Onboarding Wizard (Images 12–14)
-Save `data._id` (`bookkeeperId`) returned from Step 1 for Steps 2–5:
-
-| Step | Method & Endpoint | Auth | Payload (Exact DTO Field Names) |
-|---|---|---|---|
-| **1. Personal Info** | `POST /api/v1/bookkeeper` | `bookkeeper` | JSON: `{ firstName, lastName, email, phoneNumber, city, state, zipCode, linkedInProfile }` |
-| **2. Experience** | `POST /api/v1/bookkeeper/:id/experience` | `bookkeeper` | JSON: `{ experience, highestBookkeeperCredential, resentEmployer, industryExperience, bookkeeperBackground }` *(note: `resentEmployer`)* |
-| **3. Skills** | `POST /api/v1/bookkeeper/:id/skills` | `bookkeeper` | JSON: `{ quiceBooksOnline, quickBooksDesktop, xero, freshBooks, waveAccounting, excelSheets, billMemo, gusto, aiTools, bookkeepingselect: string[], specialyTrackInterest }` *(note: `quiceBooksOnline`, `billMemo`, `specialyTrackInterest`)* |
-| **4. Assessment & Resume** | `POST /api/v1/bookkeeper/:id/assessment` | `bookkeeper` | `multipart/form-data`: `downloadAssessment?`, `uploadResume` (file), `uploadAssessment` (file) |
-| **5. Availability & Rate** | `POST /api/v1/bookkeeper/:id/availability` | `bookkeeper` | JSON: `{ workArrangement, engagmentType, availabilityDays: string[], hourRateRange, mountlyInterest, referralSourse, referralName, additionalNote }` *(note: `engagmentType`, `mountlyInterest`, `referralSourse`)* |
-
-#### Option B: Single-Page Application Form (Images 15–16)
-- If the bookkeeper profile doesn't exist yet, create it with `POST /api/v1/bookkeeper` and then submit the remaining fields + `uploadResume`, `uploadCoverLetter`, `specializations`, `lastEducationalQualification`, `certifications`, `certificateDocuments` via `PATCH /api/v1/bookkeeper/profile/me`.
-- To view existing status/application: `GET /api/v1/bookkeeper/profile/me`.
-
----
-
-### 3.4 Skills Assessment Form + AI Evaluation (Images 6 left, 7–11)
-
-| Figma UI Action | Method & Endpoint | Auth | Notes |
-|---|---|---|---|
-| **Assessments List Page** (Image 6 left) | `GET /api/v1/applications/forms` | `bookkeeper` | Returns all published active forms (`_id`, `title`, `description`, `sectionsCount`, `questionsCount`, `mySubmission: { _id, status, score, submittedAt } \| null`) |
-| **Open Assessment Form** | `GET /api/v1/applications/form/:formId` | `bookkeeper` | Returns sections & questions (`text`, `textarea`, `number`, `select`, `radio`, `checkbox`, `sub_question`, `table`) |
-| **Load Saved Draft / Results** | `GET /api/v1/applications/my/:formId` | `bookkeeper` | Returns draft or evaluated submission (`score`, `calculationResult`) |
-| **Save Draft / Autosave** | `POST /api/v1/applications/save` | `bookkeeper` | `{ candidateName, date, positionName, time, formId, answers: [{ questionId, value?, subAnswers?, tableAnswers? }] }` |
-| **Submit Assessment + AI Scoring** *(AI API)* | `PATCH /api/v1/applications/:submissionId/submit` | `bookkeeper` | Submits answers, automatically calls AI `POST /api/v1/assessment/evaluate`, saves `score` + full breakdown (`scores.skill_areas`, `question_results`, `skill_gaps`, `core_competencies`, `skills_assessment_highlights`, `professional_summary`, `in_her_own_words`), and syncs highlights to Bookkeeper profile |
-
----
-
-### 3.5 Courses, Video Player, My Notes, Quiz & Assignments (Images 6 right, 7–10 right)
-
-| Figma Feature | Method & Endpoint | Auth | Payload / Notes |
-|---|---|---|---|
-| **My Courses + Progress Stats** (Image 6 right) | `GET /api/v1/course/my/all` | `bookkeeper` | Enrolled published courses with `progress`, `totalLessons`, `completedLessons`, `progressPercentage` |
-| **Browse All Published Courses** | `GET /api/v1/course` | Any logged-in | `?searchTerm=&page=1&limit=10` |
-| **Enroll in Course** | `POST /api/v1/course/:courseId/enroll` | `bookkeeper` | — |
-| **Course Details (Modules, Lessons, Resources)** | `GET /api/v1/course/:courseId` | Any logged-in | `modules[].lessons[]` (`video`, `resource`, `resources[]`, `thumbnail`, `durationMinutes`, `assignmentTitle`, `assignmentInstructions`, `assignmentDueDate`, `quizzes`) |
-| **Course Progress** | `GET /api/v1/course/:courseId/progress` | `bookkeeper` | `{ progress: { completedLessonIds, currentLessonId, lessonNotes, quizAttempts }, totalLessons, completedLessons, percentage }` |
-| **Mark Lesson Complete** | `POST /api/v1/course/:courseId/lesson/:lessonId/complete` | `bookkeeper` | Sequential (earlier lessons must be completed first) |
-| **Load Lesson `My Notes`** (Image 7) | `GET /api/v1/course/:courseId/lesson/:lessonId/note` | `bookkeeper` | Returns `{ lessonId, note, updatedAt }` |
-| **Save Lesson `My Notes`** (Image 7) | `PUT /api/v1/course/:courseId/lesson/:lessonId/note` | `bookkeeper` | JSON: `{ note }` |
-| **Submit Quiz (`Take Quiz`)** (Image 7–8) | `POST /api/v1/course/:courseId/lesson/:lessonId/quiz/submit` | `bookkeeper` | JSON: `{ answers: [{ quizId, answer }] }` (pass threshold 80%; also `GET /api/v1/course/:courseId/quiz-attempts/me`) |
-| **Upload Assignment** (Image 8–9) | `POST /api/v1/course/:courseId/lesson/:lessonId/assignment` | `bookkeeper` | `multipart/form-data` with field `file` |
-| **My Assignment Submissions** | `GET /api/v1/course/:courseId/submissions/me` | `bookkeeper` | — |
-
----
-
-### 3.6 Certificates (Image 17 left)
-
-| Figma UI Action | Method & Endpoint | Auth | Notes |
-|---|---|---|---|
-| **List Earned Certificates** | `GET /api/v1/certificate` | `bookkeeper` | `?title=&searchTerm=&page=1&limit=10`. Populates `courseId` (`name`, `instructor`) & returns `title`, `issueDate`, `grade`, `certificateID`, `certificateUrl`, `status` |
-| **View Single Certificate / Download PDF** | `GET /api/v1/certificate/:id` | `bookkeeper` | Use `data.certificateUrl` for PDF download/preview |
-
----
-
-### 3.7 Engagement Table & Contract Details (Images 17 middle & 18)
-
-| Figma UI Action | Method & Endpoint | Auth | Notes |
-|---|---|---|---|
-| **Engagement Table** (Image 17) | `GET /api/v1/engagement` | `bookkeeper` / `business` / `admin` | Populates `businessId` & `bookkeeperId` (`firstName`, `lastName`, `profilePicture`), `projectTitle`, `projectValueCents`, `deadline`, `status`, `paymentStatus`, `createdAt`, `completedAt` |
-| **Contract Signing Details (`View`)** (Image 18) | `GET /api/v1/engagement/:id` | `bookkeeper` / `business` / `admin` | Returns `projectTitle`, `projectDetails`, `contractText`, `scopeSummary`, `projectFiles`, `timeline`, `deadline`, `projectValueCents`, `status` |
-| **Add e-Signature & Accept** | `POST /api/v1/engagement/:id/sign` | `bookkeeper` / `business` | JSON: `{ signature: "Sarah Chen", accepted: true }` |
-| **Decline Contract** | `POST /api/v1/engagement/:id/decline` | `bookkeeper` / `business` | Optional JSON: `{ reason? }` → sets `status: 'cancelled'` |
-| **Complete Engagement** | `PATCH /api/v1/engagement/:id/complete` | `business` / `admin` | Marks active engagement `'completed'` |
-
----
-
-### 3.8 Requests — Interview, Contract Signing & Meeting Link Tabs (Images 17 right & 18)
-
-| Tab / Action | Method & Endpoint | Auth | Payload / Notes |
-|---|---|---|---|
-| **Tab 1: Interview Requests** | `GET /api/v1/request/my-requests` | `bookkeeper` / `business` | `?searchTerm=&status=&page=1&limit=10` (`projectTitle`, `projectValue`, `deadline`, `note`, `status`) |
-| **Accept & Schedule** | `PATCH /api/v1/request/accept/:requestId` | `bookkeeper` | — |
-| **Reject** | `PATCH /api/v1/request/reject/:requestId` | `bookkeeper` | — |
-| **Tab 2: Contract Signing** | `GET /api/v1/engagement` | `bookkeeper` / `business` | Filter `status === 'contacted'` (bookkeeper) or `'bookkeeper_signed'` (business); `View` → `GET /api/v1/engagement/:id`; `Sign` → `POST /api/v1/engagement/:id/sign` |
-| **Tab 3: Meeting Link** | `GET /api/v1/meeting-schedule/my-schedules` | `bookkeeper` / `business` | `?searchTerm=&status=&page=1&limit=10` (`date`, `time`, `meetingLink`, `meetingNote`, `status`) |
-| **Mark Meeting Status** | `PATCH /api/v1/meeting-schedule/:id/status` | `bookkeeper` / `business` / `admin` | `{ status }` |
-
----
-
-### 3.9 Messages (Image 19 left)
-
-| Figma UI Action | Method & Endpoint | Auth | Payload / Notes |
-|---|---|---|---|
-| **Left Sidebar Conversations** | `GET /api/v1/engagement/messages/inbox` | `bookkeeper` / `business` / `admin` | Returns `{ supportThread: { title: 'Platform Support', lastMessage }, engagements: [{ engagementId, projectTitle, otherParty, lastMessage }] }` |
-| **Load Engagement Chat Thread** | `GET /api/v1/engagement/:id/messages` | `bookkeeper` / `business` | `?before=<messageId>` cursor pagination (latest 50). Unlocked after payment (`status: 'active'`). |
-| **Send Engagement Message** | `POST /api/v1/engagement/:id/messages` | `bookkeeper` / `business` | `{ text }` |
-| **Load `Platform Support` Thread** | `GET /api/v1/engagement/support/messages` | `bookkeeper` / `business` / `admin` | Admin can pass `?userId=<userId>` |
-| **Send `Platform Support` Message** | `POST /api/v1/engagement/support/messages` | `bookkeeper` / `business` / `admin` | `{ text }` (Admin passes `?userId=<userId>`) |
-| **Unlocked Participant Contacts** | `GET /api/v1/engagement/:id/contacts` | `bookkeeper` / `business` | Returns unlocked email & phone for paid active engagement |
-
----
-
-### 3.10 Reviews & Settings (Image 19 middle & right)
-
-| Figma Page | Method & Endpoint | Auth | Payload / Notes |
-|---|---|---|---|
-| **Reviews Page** | `GET /api/v1/reviews/user/:userId` | Public | Returns `{ data, summary: { averageRating, totalReviews } }` with populated `reviewerId` and `engagementId.projectTitle` |
-| **Submit Review** | `POST /api/v1/reviews` | `business` / `bookkeeper` | `{ engagementId, rating (1–5), comment }` (after engagement `completed`) |
-| **Settings → Profile** | `GET /api/v1/user/profile`<br>`PUT /api/v1/user/profile` | Any logged-in | `PUT` uses `multipart/form-data` (`firstName?`, `lastName?`, `phoneNumber?`, `address?`, `profilePicture?`) |
-| **Settings → Password** | `POST /api/v1/auth/change-password` | Any logged-in | `{ oldPassword, newPassword }` |
-
----
-
-## 4. Business Owner Portal (Figma Image 20)
-
-| Figma Screen / Flow | Method & Endpoint | Auth | Notes |
-|---|---|---|---|
-| **Business Dashboard Overview** | `GET /api/v1/dashboard/business` | `business` | `businessStatus`, `businessName`, `activeEngagementsCount`, `pendingRequestsCount`, `upcomingMeetingsCount`, `recentMessages` |
-| **Business Onboarding Questionnaire** | `POST /api/v1/businesswoner` | `business` | Full business intake JSON |
-| **My Business Profile** | `GET /api/v1/businesswoner/profile/me`<br>`PATCH /api/v1/businesswoner/profile/me` | `business` | View / update business profile |
-| **Matched Bookkeepers** | `GET /api/v1/match-bookkeepers` | `business` | `?searchTerm=&page=1&limit=10` (requires business `status === 'approved'`) |
-| **Send Interview Request** | `POST /api/v1/request/:bookkeeperId` | `business` | Optional JSON body: `{ projectTitle?, projectValue?, deadline?, note? }` |
-| **Requests / Meetings / Contracts / Inbox / Reviews / Settings** | Same endpoints as Sections 3.7–3.10 | `business` | — |
-| **Pay 10% Platform Fee (Stripe)** | `POST /api/v1/engagement/:id/payment` | `business` | Returns `{ clientSecret, paymentIntentId, amount, currency }` → confirm via Stripe Elements; webhook activates engagement |
-| **Subscription Checkout** | `POST /api/v1/payment/:subscribeId` | `user` / `business` / `bookkeeper` | Returns Stripe `{ clientSecret, paymentIntentId, amount }` |
-
----
-
-## 5. Admin Dashboard (Figma Image 21)
-
-| Admin Feature | Method & Endpoint | Notes |
+| `code` | Status | Meaning / frontend action |
 |---|---|---|
-| **Overview & Revenue Chart** | `GET /api/v1/dashboard/overview`, `GET /api/v1/dashboard/chart?year=2026` | — |
-| **User Management** | `GET/POST /api/v1/user`, `PUT/DELETE /api/v1/user/:id` | — |
-| **Bookkeeper Vetting + AI CV** | `GET /api/v1/bookkeeper?status=pending`, `PATCH /api/v1/bookkeeper/:id/review`, `POST /api/v1/bookkeeper/:id/cv/generate`, `POST /api/v1/bookkeeper/:id/cv/refine` | Admin sees all statuses; can generate/refine bookkeeper AI CV |
-| **Business Owner Approval** | `GET /api/v1/businesswoner`, `PATCH /api/v1/businesswoner/:id/approve`, `PATCH /api/v1/businesswoner/:id/reject` | — |
-| **Assessment Form Builder** | `POST/GET/PATCH/DELETE /api/v1/admin/application-forms`, `PATCH /api/v1/admin/application-forms/:id/publish` | — |
-| **Assessment Submissions + AI Evaluate** | `GET /api/v1/admin/application-submissions`, `GET /api/v1/admin/application-submissions/:id`, `PATCH /api/v1/admin/application-submissions/:id/review`, `POST /api/v1/admin/application-submissions/:id/evaluate-ai` | `evaluate-ai` runs/re-runs AI scoring |
-| **Course Builder** | `POST/PATCH/DELETE /api/v1/course`, `.../module`, `.../lesson`, `.../quiz`, `.../option`, `GET /api/v1/course/enrollments/all` | — |
-| **Certificates** | `GET /api/v1/certificate`, `POST/PUT/DELETE /api/v1/certificate` | Supports `grade` + `certificateUrl` file |
-| **Requests, Meetings & Engagements** | `GET /api/v1/request`, `POST /api/v1/meeting-schedule/:requestId`, `POST /api/v1/engagement` | `POST /engagement` supports `deadline`, `scopeSummary`, `projectFiles`, `timeline` |
-| **Support Inbox, Payments, Contacts, Plans** | `GET/POST /api/v1/engagement/support/messages?userId=...`, `GET /api/v1/payment`, `GET /api/v1/contact`, `POST/PATCH/DELETE /api/v1/subscribe` | — |
+| `EMAIL_NOT_VERIFIED` | 403 | Login blocked. Route to the verify-email screen (§2.1). |
+| `RECAPTCHA_FAILED` | 403 | Missing, invalid or low-score token. Re-run reCAPTCHA and retry once, then show "verification failed". |
+| `RECAPTCHA_UNAVAILABLE` | 503 | Google was unreachable. Ask the user to retry. |
+
+**Status codes to expect:**
+- **409:** a workflow step is out of order, for example signing out of turn.
+- **429:** rate limited (§1.6).
+- **502 / 503:** the AI service or another external dependency failed. These **never** become 401/404, so never treat them as a session problem.
+
+### 1.4 Contact-privacy redaction
+- The server strips these fields from every response: `email`, `phone`, `phoneNumber`, `businessEmail`, `businessPhoneNumber`, `address`, `businessLocation`, `website`, `linkedInProfile`, `uploadResume`, `uploadAssessment`.
+- They are kept when any of these apply:
+  - the caller is `admin`
+  - the caller is reading their **own** record
+  - the call is `GET /engagement/:id/contacts` after the platform fee is paid
+- Public bookkeeper search can't filter or search by contact fields either. Those filters are admin-only.
+
+### 1.5 Validation
+- `ValidationPipe({ whitelist: true, transform: true })` **silently drops unknown fields**.
+- Use the exact DTO names, including the misspellings in §3.2. Keep the mapping in one `mappers.ts` file so the misspellings stay out of UI code.
+
+### 1.6 Rate limits
+There are two limiters. A `429` returns `message: "Too many requests…"`.
+
+| Limiter | Applies to | Keyed by | Default |
+|---|---|---|---|
+| `default` | every route | verified user id (bearer token), otherwise client IP | 120 requests per minute |
+| `credentials` | `register`, `login`, `forgot-password`, `verify`, `reset-password`, `verify-email`, `resend-verification`, `change-password` | **submitted email** (register and change-password use the IP) | 10 requests per minute |
+
+- `refresh`, `logout` and the Stripe `webhook` are not rate limited.
+- **Server-side calls** (SSR pages, NextAuth) all come from one Next server IP. Send `x-internal-key: <INTERNAL_API_KEY>` from **server code only** to bypass the `default` limiter. Never put this key in a `NEXT_PUBLIC_*` variable.
+
+### 1.7 reCAPTCHA v3 (public forms)
+- **Protected routes and their `action` values:**
+
+  | Route | `action` |
+  |---|---|
+  | `POST /auth/register` | `register` |
+  | `POST /contact` | `contact` |
+  | `POST /businesswoner` | `business_intake` |
+  | `POST /bookkeeper/profile/me/application/submit` | `bookkeeper_application` |
+
+- Run `grecaptcha.execute(siteKey, { action })` and send the token in the **`x-recaptcha-token` header**. A header works the same for JSON and multipart requests.
+- The action must match the table above. The minimum score is 0.5.
+- The check is skipped when the server has no `RECAPTCHA_SECRET` (local development), but production refuses to start without it. Always send the header.
+
+### 1.8 Ids: profile ids vs user ids
+| Entity | Its references |
+|---|---|
+| `Request`, `MeetingSchedule` | `bookkeeperId` = **Bookkeeper profile** `_id`; `businessId` = **Businesswoner profile** `_id` |
+| `Engagement`, `Review`, `Notification`, `SupportMessage` | **User** `_id`s |
+| Public routes | `/bookkeeper/:id` takes the **profile** `_id`; `/reviews/user/:userId` takes the **User** `_id` (the profile's `userId`) |
+
+### 1.9 Realtime
+- There is no websocket yet; a socket.io gateway is planned (§6).
+- Until then, poll with TanStack Query `refetchInterval`, and only while the tab is visible:
+
+  | What | Interval |
+  |---|---|
+  | Open chat thread | 5 s |
+  | Inbox | 30 s |
+  | Notification badge | 30 s |
 
 ---
 
-## 6. Environment Variables for AI Service
-Add to `.env` (optional — defaults shown):
-```env
-AI_SERVICE_URL=https://ai.bookkeepersmarketplace.store
-AI_SERVICE_TIMEOUT_MS=45000
-```
+## 2. Website: public pages and authentication
+
+### 2.1 Auth lifecycle
+| Screen | Endpoint | Body | Notes |
+|---|---|---|---|
+| Sign up | `POST /auth/register` | `{ firstName, lastName, email, password (min 6), role: 'bookkeeper' \| 'business' }` | reCAPTCHA `register`. Emails a **6-digit verification code** (valid 1 h). |
+| **Verify email** | `POST /auth/verify-email` | `{ email, otp }` | Single use, 5 attempts. On success, go to login. |
+| **Resend code** | `POST /auth/resend-verification` | `{ email }` | 60 s cooldown (429). Always returns the same generic message (no account enumeration). |
+| Sign in | `POST /auth/login` | `{ email, password }` | Returns `{ accessToken, user }` and sets the cookie. 403 `EMAIL_NOT_VERIFIED` if unverified. 401 wrong password, 404 unknown email, 403 suspended. |
+| Refresh | `POST /auth/refresh` | none (cookie) | Returns `{ accessToken }`. |
+| Forgot password | `POST /auth/forgot-password` | `{ email }` | Emails a reset code (1 h, 60 s cooldown). |
+| Verify reset code | `POST /auth/verify` | `{ email, otp }` | Returns `{ resetToken, expiresInSeconds: 600 }`. **This is not email verification.** |
+| Reset password | `POST /auth/reset-password` | `{ email, resetToken, newPassword }` | `resetToken` is required. All existing sessions are invalidated. |
+| Change password | `POST /auth/change-password` | `{ oldPassword, newPassword }` | Signed-in users. Invalidates existing tokens, so sign in again. |
+| Log out | `POST /auth/logout` | none | Clears the cookie. |
+
+- Accounts created by an admin, and accounts that existed before v4, count as verified.
+- After sign-up, hand the user off to the app for their role (bookkeeper → `:3002`, business → `:3001`, admin → `:3003`, whose home is `/`).
+
+### 2.2 Public marketplace and site
+| Page | Endpoint | Notes |
+|---|---|---|
+| Marketplace list | `GET /bookkeeper` | `?searchTerm=&firstName=&lastName=&city=&state=&zipCode=&industry=&skill=&software=&page=&limit=&sortBy=&sortOrder=`. Returns **approved** bookkeepers only. |
+| Bookkeeper profile | `GET /bookkeeper/:id` | Profile `_id`. 404 unless approved. Includes `generatedCv`, `skills`, `certifications`, `portfolio`, `assessmentHighlights`, `ownWordsQuote`, `workHistory`. |
+| Profile reviews | `GET /reviews/user/:userId` | Returns `{ data, summary: { averageRating, totalReviews } }`. |
+| CMS page content | `GET /content/:slug` | `slug` is one of `home`, `about`, `training`, `apply`, `contact`. 404 while unpublished; fall back to static copy. |
+| Training catalog | `GET /course/catalog/public` | Published courses. |
+| Pricing plans | `GET /subscribe`, `GET /subscribe/:id` | |
+| Contact form | `POST /contact` | `{ fullName, email, phoneNumber?, message? }` with reCAPTCHA `contact`. |
+
+Marketplace filter values:
+- **`industry`:** partial match on industry experience, e.g. `healthcare`.
+- **`skill`:** partial match on skills, specializations or core bookkeeping skills, e.g. `payroll`.
+- **`software`:** one of `quickbooks`, `xero`, `freshbooks`, `wave`, `excel`, `bill`, `gusto`. Any other value returns 400.
+
+---
+
+## 3. Bookkeeper journey (bookkeeper dashboard, :3002)
+
+These sections follow proposal steps 01–19. Step 15 (matching) happens on the business side.
+
+### 3.1 Dashboard
+`GET /dashboard/bookkeeper` returns all of the following in one call:
+- `bookkeeperId`, `marketplaceStatus`, `availability`, `vettingStatus`, `assessmentScore`
+- `profileCompletion { percentage, checklist }`
+- `trainingProgress`
+- `assessments[]`
+- `activeProjectsCount`, `pendingRequestsCount`
+- `recentMessages`
+
+`GET /dashboard/me` gives a lighter summary.
+
+### 3.2 Application (steps 03–04)
+**Option A: five-step wizard.** Save `data._id` from step 1. **Each step is saved on the server when the user presses Next.**
+
+| Step | Endpoint | Body (exact DTO names) |
+|---|---|---|
+| 1 Personal | `POST /bookkeeper` | `{ firstName, lastName, email, phoneNumber, city, state, zipCode, linkedInProfile }` |
+| 2 Experience | `POST /bookkeeper/:id/experience` | `{ experience, highestBookkeeperCredential, resentEmployer, industryExperience, bookkeeperBackground }` |
+| 3 Skills | `POST /bookkeeper/:id/skills` | `{ quiceBooksOnline, quickBooksDesktop, xero, freshBooks, waveAccounting, excelSheets, billMemo, gusto, aiTools, bookkeepingselect: string[], specialyTrackInterest }`. Each software field is a proficiency such as `"Advanced"`; use `"None"` for none. |
+| 4 Assessment & resume | `POST /bookkeeper/:id/assessment` | multipart: `downloadAssessment?`, files `uploadResume`, `uploadAssessment` |
+| 5 Availability | `POST /bookkeeper/:id/availability` | `{ workArrangement, engagmentType, availabilityDays: string[], hourRateRange, mountlyInterest, referralSourse, referralName, additionalNote }` |
+| Submit | `POST /bookkeeper/profile/me/application/submit` | no body. reCAPTCHA `bookkeeper_application`. Requires `uploadResume`, `skills`, `yearsOfExperience` and `educationalQualification`; a 400 lists whatever is missing. Re-submitting is allowed after a rejection. |
+
+**Option B: single-page form.** `PATCH /bookkeeper/profile/me` (multipart, §3.3) with `uploadResume`, `uploadCoverLetter`, `specializations`, `educationalQualification`, `certifications` and `certificateDocuments`, then call Submit.
+
+**Status:** `GET /bookkeeper/profile/me`, fields `status` (`pending | approved | rejected`), `applicationStatus` (`draft | submitted`) and `rejectionReason`. There is **one** application per bookkeeper, not a list.
+
+### 3.3 Profile and AI CV
+| Action | Endpoint | Notes |
+|---|---|---|
+| View | `GET /bookkeeper/profile/me` | |
+| Edit | `PATCH /bookkeeper/profile/me` | multipart (details below) |
+| AI generate CV | `POST /bookkeeper/profile/me/cv/generate` | body `{}`. Takes up to about 45 s, so use a 60 s client timeout and show progress. Returns `{ bookkeeperId, cvGeneratedAt, generatedCv }`. |
+| AI refine CV | `POST /bookkeeper/profile/me/cv/refine` | `{ scope, index?, instruction, cv? }`. `scope` is one of `full`, `headline`, `chips`, `summary`, `coreCompetencies`, `assessment`, `industriesServed`, `experience`, `ownWords`, `education`. |
+
+`PATCH /bookkeeper/profile/me` fields (all optional):
+- **Text:** `firstName`, `lastName`, `email`, `phoneNumber`, `city`, `state`, `professionalTitle`, `profileTagline`, `professionalBio`, `education`, `lastEducationalQualification`, `educationalQualification`, `industryExperience`, `assessmentProvider`, `ownWordsQuote`, `ownWordsContext`, `hourlyRate`, `projectsCompleted`, `yearsOfExperience`, `availability`
+- **JSON-string arrays:**
+  - `languages`, `skills`, `specializations`, `assessmentHighlights` (arrays of strings)
+  - `certifications` as `[{ title, issuer, year: number, documentUrl }]`
+  - `portfolio` as `[{ title, description, department, fileUrl }]`
+  - `workHistory` as `[{ title, industry, employmentType, workMode, startYear, endYear, isCurrent, description }]`
+- **Files:**
+  - `profilePicture`
+  - `uploadResume`
+  - `uploadCoverLetter` (alias `coverLetter`)
+  - `portfolioFiles[]` and `certificateDocuments[]` (alias `certificationFiles`), each in the same order as its array
+
+### 3.4 Assessment and automatic scoring (steps 05–06)
+| Action | Endpoint | Notes |
+|---|---|---|
+| List forms | `GET /applications/forms` | Items include `mySubmission: { _id, status, score, submittedAt } \| null`. |
+| Open form | `GET /applications/form/:formId` | Question types: `text`, `textarea`, `number`, `select`, `radio`, `checkbox`, `sub_question`, `table`. |
+| Load draft or result | `GET /applications/my/:formId` | |
+| Autosave | `POST /applications/save` | `{ candidateName, date, positionName, time, formId, answers: [{ questionId, value?, subAnswers?, tableAnswers? }] }`. Debounce about 1.5 s. |
+| Submit and AI score | `PATCH /applications/:submissionId/submit` | **Synchronous AI call** of up to about 45 s, so show a blocking "scoring…" state. If the AI fails (502/503), the submission **stays a draft** and the user can retry. On success it returns `score` and `calculationResult` (skill areas, gaps, highlights). |
+
+### 3.5 Training LMS (steps 07–09)
+| Action | Endpoint |
+|---|---|
+| My courses + progress | `GET /course/my/all`, `GET /course/my/overview`, `GET /course/enrollments/me` |
+| Browse / detail | `GET /course`, `GET /course/:courseId` |
+| Enroll | `POST /course/:courseId/enroll` |
+| Progress | `GET /course/:courseId/progress` |
+| Complete lesson | `POST /course/:courseId/lesson/:lessonId/complete` (lessons must be completed **in order**) |
+| Notes | `GET` / `PUT /course/:courseId/lesson/:lessonId/note` with `{ note }` |
+| Quiz | `POST /course/:courseId/lesson/:lessonId/quiz/submit` with `{ answers: [{ quizId, answer }] }` (pass mark 80%), then `GET /course/:courseId/quiz-attempts/me` |
+| Assignment | `POST /course/:courseId/lesson/:lessonId/assignment` (multipart `file`), then `GET /course/:courseId/submissions/me` |
+
+### 3.6 Certificates (step 10)
+- `GET /certificate` takes `?title=&searchTerm=&page=&limit=`.
+- `GET /certificate/:id` returns a record whose `certificateUrl` is the PDF.
+
+### 3.7 Interview → contract → project (steps 16–18)
+| Tab / action | Endpoint | Notes |
+|---|---|---|
+| Interview requests | `GET /request/my-requests` | `?status=&page=&limit=` |
+| Accept / reject | `PATCH /request/accept/:requestId`, `PATCH /request/reject/:requestId` | Only works while the request is `pending`; otherwise 409. |
+| Meetings | `GET /meeting-schedule/my-schedules` | `date` (YYYY-MM-DD), `time` (free text), `meetingLink`, `status` |
+| Mark meeting done or cancelled | `PATCH /meeting-schedule/:id/status` | `{ status: 'completed' \| 'cancelled' }`. Only works from `scheduled`. |
+| Contracts | `GET /engagement` | The bookkeeper signs when `status === 'contacted'`. |
+| Contract detail | `GET /engagement/:id` | |
+| Sign | `POST /engagement/:id/sign` | `{ signature: "Full Name", accepted: true }`. Signing out of turn returns 409. *(Planned: DocuSign embedded signing, §6.)* |
+| Decline | `POST /engagement/:id/decline` | `{ reason? }`. Allowed while `contacted` or `bookkeeper_signed`. |
+
+**Engagement statuses:**
+- **Flow:** `contacted` (bookkeeper signs) → `bookkeeper_signed` (business signs) → `awaiting_payment` (business pays the 10% fee) → `active` → `completed`
+- **Cancelled:** `cancelled` (after a decline)
+- **Payment status:** `paymentStatus` is `unpaid` or `paid`.
+- **Money fields:** `projectValueCents` and `platformFeeCents` are integers. Format them on the client.
+
+### 3.8 Messages
+| Action | Endpoint | Notes |
+|---|---|---|
+| Inbox with unread counts | `GET /engagement/inbox/me` | Or `GET /engagement/messages/inbox`, which adds `supportThread`. |
+| Thread | `GET /engagement/:id/messages?before=<messageId>` | 50 per page, newest first. **403 until the engagement is `active` and paid.** |
+| Send | `POST /engagement/:id/messages` | `{ text }` (1–5000 characters) |
+| Mark read | `PATCH /engagement/:id/messages/read` | `{ through: <messageId> }` |
+| Unlocked contacts | `GET /engagement/:id/contacts` | Paid, active engagements only. |
+| Platform support | `GET` / `POST /support/me`, `GET /support/me/unread`, `PATCH /support/me/read` (`{ through }`) | **Canonical support routes.** The older `/engagement/support/messages` routes still work and share the same data. |
+
+### 3.9 Reviews (step 19) and settings
+| Action | Endpoint |
+|---|---|
+| My reviews | `GET /reviews/me` |
+| Submit a review | `POST /reviews` with `{ engagementId, rating 1–5, comment }`. The engagement must be `completed`; one review per engagement. |
+| Profile settings | `GET /user/profile`; `PUT /user/profile` (multipart: `firstName?`, `lastName?`, `phoneNumber?`, `address?`, `profilePicture?`) |
+| Password | `POST /auth/change-password` |
+| Notifications | §5 |
+
+---
+
+## 4. Business-owner journey (owner dashboard, :3001)
+
+These sections follow proposal steps 01–13.
+
+| Step | Endpoint | Notes |
+|---|---|---|
+| Dashboard | `GET /dashboard/business` | `businessStatus`, `businessName`, `activeEngagementsCount`, `pendingRequestsCount`, `upcomingMeetingsCount`, `recentMessages` |
+| 02 Intake form | `POST /businesswoner` | reCAPTCHA `business_intake`. One profile per user (a second call returns 409). Fields are listed below. |
+| Profile | `GET` / `PATCH /businesswoner/profile/me` | Editing doesn't reset approval. |
+| 04 Admin review | (admin) | Wait for `status === 'approved'`; a notification arrives (§5). |
+| 05–06 Matches | `GET /match-bookkeepers?searchTerm=&page=&limit=` | Returns 403 until approved. Each item is `{ bookkeeper, matchScore, matchedOn[] }`. |
+| 07 Request an interview | `POST /request/:bookkeeperProfileId` | `{ projectTitle?, projectValue?, deadline?, note? }`. Only one active request per bookkeeper (409). |
+| Requests, meetings | `GET /request/my-requests`, `GET /meeting-schedule/my-schedules` | Admin schedules the meeting after the bookkeeper accepts. |
+| 09 Contract | `GET /engagement`, `POST /engagement/:id/sign` | The business signs **second**, when `status === 'bookkeeper_signed'`. |
+| 10 Broker fee | `POST /engagement/:id/payment` | Only when `awaiting_payment`. Returns `{ clientSecret, paymentIntentId, amount, currency }`. Confirm it with Stripe Elements (`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`), then poll `GET /engagement/:id` until `active`; the webhook does the activation. Returns 503 if Stripe isn't configured. |
+| 11 Project | `GET /engagement/:id`, messages and contacts (§3.8) | Finish with `PATCH /engagement/:id/complete` (business or admin, from `active`). |
+| 12–13 Reviews | `POST /reviews`, `GET /reviews/me` | *(Planned: 30-day and 90-day review cycles, §6.)* |
+| Subscriptions | `GET /subscribe`, `POST /payment/:subscribeId`, `GET /payment/me/history` | |
+
+**Intake fields:**
+- **Required:**
+  - `fullName`, `businessName`, `businessEmail`, `businessPhoneNumber`, `preferredLanguage`, `industry`, `entityType`, `businessLocation`, `supportType`, `annualSales`, `onsiteOrVirtual`, `currentSystem`, `monthlyTransactionVolume`, `businessCoaching`, `monthlyBudgetRange`
+  - numbers: `yearsInBusiness`, `numberOfEmployees`
+  - string arrays: `engagementTypes`, `whereDoYouStandToday`, `servicesYouAreLookingFor`
+- **Optional:** `website` (URL), `interestedIn` (string array), `anythingElse`
+
+---
+
+## 5. Notifications (all dashboards)
+
+The platform runs proposal step transitions as **workflow automation**. Every step notifies the people involved in the app, and sends email when someone has to act.
+
+| Action | Endpoint |
+|---|---|
+| List | `GET /notifications?page=&limit=(max 50)&unreadOnly=true` returns `data[]` and `meta { page, limit, total, unread }` |
+| Badge | `GET /notifications/unread-count` returns `{ unreadCount }` |
+| Mark one read | `PATCH /notifications/:id/read` (you can only mark your own) |
+| Mark all read | `PATCH /notifications/read-all` |
+
+**Item shape:** `{ _id, type, title, body?, link?, data?, readAt?, createdAt }`.
+- `link` is a path inside the recipient's own app. Route to it when the item is clicked.
+- `type` is the event name, useful for choosing an icon.
+
+**Notification types:**
+- `bookkeeper.application_submitted`, `bookkeeper.reviewed`
+- `business.reviewed`
+- `assessment.scored`
+- `request.created`, `request.responded`
+- `meeting.scheduled`, `meeting.status_changed`, `meeting.reminder`
+- `engagement.created`, `engagement.signed`, `engagement.sign_reminder`, `engagement.declined`, `engagement.payment_succeeded`, `engagement.payment_reminder`, `engagement.completed`, `engagement.message_sent`
+- `support.message_sent`
+- `review.created`
+
+**Reminders** run hourly, and each one is sent only once:
+- an interview reminder the **day before** and the **morning of** (by UTC date)
+- a contract-signature reminder after **48 h** without a signature
+- a platform-fee reminder **48 h** after both parties have signed
+
+Notifications expire after 180 days.
+
+---
+
+## 6. Admin dashboard (:3003)
+
+| Area | Endpoints |
+|---|---|
+| Overview | `GET /dashboard/overview`; `GET /dashboard/chart?year=2026` (revenue, commission and payout per month) |
+| Users | `POST /user`, `GET /user`, `GET /user/:id`, `PUT /user/:id` (**multipart**), `DELETE /user/:id` |
+| Bookkeeper vetting | `GET /bookkeeper/admin/all?status=pending&searchTerm=&page=&limit=` (unredacted); `PATCH /bookkeeper/:id/review` with `{ status, rejectionReason }` (reason required when rejecting); `POST /bookkeeper/:id/cv/generate`; `POST /bookkeeper/:id/cv/refine` |
+| Business approval | `GET /businesswoner?status=`, `GET /businesswoner/:id`, `PATCH /businesswoner/:id/approve`, `PATCH /businesswoner/:id/reject` |
+| Assessment form builder | `POST`, `GET`, `GET :id`, `PATCH :id`, `DELETE :id` on `/admin/application-forms`; `PATCH /admin/application-forms/:id/publish` |
+| Assessment submissions | `GET /admin/application-submissions`, `GET /admin/application-submissions/:id`, `PATCH …/:id/review`, `POST …/:id/evaluate-ai` (re-runs AI scoring) |
+| Course builder | `POST /course`, `PATCH` / `DELETE /course/:courseId`; module, lesson, quiz and option routes (see Swagger); `GET /course/enrollments/all`; `GET /course/admin/assignments?courseId=`; `PATCH /course/admin/assignments/:id/review` |
+| Certificates | `POST`, `GET`, `PUT :id`, `DELETE :id` on `/certificate` (multipart `certificateUrl`, `grade`) |
+| Marketplace operations | **Order matters:** `GET /request` (or `/request/:id`) → `POST /meeting-schedule/:requestId` with `{ date, time, meetingLink, meetingNote? }` (request must be `accepted`) → `PATCH /meeting-schedule/:id/status` with `completed` → `POST /engagement` |
+| Meetings | `GET /meeting-schedule`, `GET /meeting-schedule/:id`, `PATCH /meeting-schedule/:id`, `DELETE /meeting-schedule/:id` |
+| Engagements | `GET /engagement`, `GET /engagement/:id`, `PATCH /engagement/:id/complete` |
+| Support inbox | `GET /support/admin/inbox` (with unread counts); `GET` / `POST /support/admin/:userId`; `PATCH /support/admin/:userId/read` |
+| Payments, contacts, plans | `GET /payment`, `GET /payment/:id`; `GET`, `GET :id`, `PUT :id`, `DELETE :id` on `/contact`; `POST`, `PATCH :id`, `DELETE :id` on `/subscribe` |
+| CMS | `GET` / `PUT /content/admin/:slug` with `{ published, sections: [{ key, title, description?, imageUrl?, items[] }] }` |
+
+`POST /engagement` body:
+- **Required:**
+  - `meetingId` (the meeting must be completed)
+  - `projectTitle`, `projectDetails`, `contractText`
+  - `projectValue`: USD from 5 to 9,999,999, with at most 2 decimals. The server stores cents and adds a 10% fee.
+  - `businessAgreed: true`, `bookkeeperAgreed: true`
+- **Optional:** `deadline`, `scopeSummary[]`, `projectFiles[]`, `timeline[]`
+
+The admin app has no `/dashboard` route; its home is `/`.
+
+---
+
+## 7. Coming next (planned)
+
+These are in the approved implementation plan but **don't exist yet**. Don't build UI against them until this guide lists their routes.
+
+| Proposal feature | Plan |
+|---|---|
+| Real-time chat, typing indicators, push notifications | socket.io gateway (rooms per user, engagement and support thread); REST stays the write path |
+| Digital contract signing | **DocuSign** embedded signing (`/engagement/:id/signing-url`) with webhook-driven status updates; the typed signature stays as the development fallback |
+| Project milestones; 30/90-day multi-dimensional reviews | milestones on the engagement; review `cycle` and per-dimension `ratings` |
+| Document vault (contracts, deliverables, invoices) | `/documents` with versioning and signed downloads |
+| Specialization tracks, badges, mentoring, certificate verification and renewal | LMS extensions; public `/certificate/verify/:certificateID` |
+| Anti-cheating, timed and benchmarked assessments | question types, time limits, integrity events, percentile |
+| Shortlist and compare candidates; AI requirement analysis and AI match explanations | owner portal + AI service |
+| Refunds, disputes, commission ledger, analytics, system settings | admin finance, moderation and analytics |
+| Blog and resource center, newsletter, CMS services/FAQ/site-settings | public content modules |
+
+---
+
+## 8. Local setup checklist
+
+1. **Backend:**
+   - Copy `.env.example` to `.env` and set `PORT=5001` and `CORS_ORIGIN=http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:3003`.
+   - Run `npm run security:payloads` (it must pass), then `npm ci`, then `npm run start:dev`.
+2. **Email:** without SMTP in `development`, verification codes are printed in the server log. Set `REQUIRE_EMAIL_VERIFICATION=false` only for demos.
+3. **Stripe webhook:** run `stripe listen --forward-to localhost:5001/api/v1/webhook` and put its secret in `STRIPE_WEBHOOK_SECRET`.
+4. **Admin account:** set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` (at least 12 characters) in `.env`, then run `node scripts/create-admin.cjs`.
+5. **Hostnames:** use `localhost` everywhere. Mixing it with `127.0.0.1` is cross-site and breaks the refresh cookie.

@@ -14,6 +14,7 @@ import {
   ApplicationSubmissionDocument,
 } from '../application/entities/application-submission.entity';
 import { AiService } from '../ai/ai.service';
+import { DomainEvents } from '../../events/domain-events';
 import { buildBookkeeperAiProfilePayload } from '../ai/ai-payload.mapper';
 import { AiCvDocument } from '../ai/ai.types';
 import { RefineCvDto } from './dto/bookkeeper-cv.dto';
@@ -60,6 +61,8 @@ export class BookkeeperService {
     private readonly submissionModel: Model<ApplicationSubmissionDocument>,
 
     private readonly aiService: AiService,
+
+    private readonly events: DomainEvents,
   ) {}
 
   async assertOwner(id: string, actor: { id: string; role: string }) {
@@ -353,6 +356,12 @@ export class BookkeeperService {
     );
     if (!result)
       throw new HttpException('Bookkeeper not found', HttpStatus.NOT_FOUND);
+    this.events.emit('bookkeeper.reviewed', {
+      bookkeeperId: String(result._id),
+      userId: String(result.userId),
+      status,
+      rejectionReason: result.rejectionReason ?? undefined,
+    });
     return result;
   }
 
@@ -583,6 +592,10 @@ export class BookkeeperService {
         HttpStatus.CONFLICT,
       );
     }
+    this.events.emit('bookkeeper.application_submitted', {
+      bookkeeperId: String(submitted._id),
+      userId: String(userId),
+    });
     return submitted;
   }
 

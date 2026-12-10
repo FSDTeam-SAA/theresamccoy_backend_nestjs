@@ -16,6 +16,123 @@
         "summary": "GET /"
       }
     },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "NotificationController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Max 50",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unreadOnly",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "My notifications, newest first",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationController_unreadCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Unread badge count",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "patch": {
+        "operationId": "NotificationController_markAllRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Mark all my notifications as read",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "patch": {
+        "operationId": "NotificationController_markRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Mark one notification as read",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
     "/api/v1/support/me": {
       "get": {
         "operationId": "SupportController_mine",
@@ -697,7 +814,17 @@
     "/api/v1/auth/register": {
       "post": {
         "operationId": "AuthController_register",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "x-recaptcha-token",
+            "in": "header",
+            "description": "reCAPTCHA v3 token for action \"register\" (required when the server has RECAPTCHA_SECRET set)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -717,6 +844,57 @@
           "Authentication"
         ],
         "summary": "POST /api/v1/auth/register"
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "description": "Not the password-reset flow (that is POST /auth/verify). Login returns 403 with code EMAIL_NOT_VERIFIED until this succeeds.",
+        "operationId": "AuthController_confirmEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Confirm the 6-digit email verification code sent at registration",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/resend-verification": {
+      "post": {
+        "operationId": "AuthController_resendVerification",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Resend the email verification code (60-second cooldown)",
+        "tags": [
+          "Authentication"
+        ]
       }
     },
     "/api/v1/auth/login": {
@@ -884,7 +1062,17 @@
     "/api/v1/contact": {
       "post": {
         "operationId": "ContactController_createContact",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "x-recaptcha-token",
+            "in": "header",
+            "description": "reCAPTCHA v3 token for action \"contact\" (required when the server has RECAPTCHA_SECRET set)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1182,6 +1370,46 @@
           }
         ],
         "summary": "Total earning chart — monthly revenue, commission & payout",
+        "tags": [
+          "Admin Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/bookkeeper": {
+      "get": {
+        "operationId": "DashboardController_bookkeeperOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get bookkeeper dashboard overview data",
+        "tags": [
+          "Admin Dashboard"
+        ]
+      }
+    },
+    "/api/v1/dashboard/business": {
+      "get": {
+        "operationId": "DashboardController_businessOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get business owner dashboard overview data",
         "tags": [
           "Admin Dashboard"
         ]
@@ -2244,6 +2472,86 @@
         ]
       }
     },
+    "/api/v1/course/{courseId}/lesson/{lessonId}/note": {
+      "get": {
+        "operationId": "CourseController_getLessonNote",
+        "parameters": [
+          {
+            "name": "courseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          },
+          {
+            "name": "lessonId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get my saved note for a lesson",
+        "tags": [
+          "Course"
+        ]
+      },
+      "put": {
+        "operationId": "CourseController_saveLessonNote",
+        "parameters": [
+          {
+            "name": "courseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          },
+          {
+            "name": "lessonId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Save or update my note for a lesson",
+        "tags": [
+          "Course"
+        ]
+      }
+    },
     "/api/v1/admin/application-forms": {
       "post": {
         "operationId": "AdminApplicationFormController_create",
@@ -2587,6 +2895,57 @@
         ]
       }
     },
+    "/api/v1/admin/application-submissions/{id}/evaluate-ai": {
+      "post": {
+        "operationId": "AdminApplicationSubmissionController_evaluateAi",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Trigger or re-run AI evaluation on a submitted assessment",
+        "tags": [
+          "Admin Application Submissions"
+        ]
+      }
+    },
+    "/api/v1/applications/forms": {
+      "get": {
+        "operationId": "ApplicationController_listForms",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "List published assessment forms with my submission status",
+        "tags": [
+          "Application"
+        ]
+      }
+    },
     "/api/v1/applications/forms/published": {
       "get": {
         "operationId": "ApplicationController_publishedForms",
@@ -2778,6 +3137,92 @@
         "summary": "GET /api/v1/engagement"
       }
     },
+    "/api/v1/engagement/messages/inbox": {
+      "get": {
+        "operationId": "EngagementController_inboxMessages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get unified chat inbox threads for the Messages page",
+        "tags": [
+          "engagement"
+        ]
+      }
+    },
+    "/api/v1/engagement/support/messages": {
+      "get": {
+        "operationId": "EngagementController_supportList",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Get Platform Support messages for the authenticated user",
+        "tags": [
+          "engagement"
+        ]
+      },
+      "post": {
+        "operationId": "EngagementController_supportSend",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Send a message to Platform Support (or reply as admin)",
+        "tags": [
+          "engagement"
+        ]
+      }
+    },
     "/api/v1/engagement/inbox/me": {
       "get": {
         "operationId": "EngagementController_inbox",
@@ -2868,6 +3313,47 @@
           "engagement"
         ],
         "summary": "GET /api/v1/engagement/{id}"
+      }
+    },
+    "/api/v1/engagement/{id}/decline": {
+      "post": {
+        "operationId": "EngagementController_decline",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineEngagementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Decline a pending engagement contract",
+        "tags": [
+          "engagement"
+        ]
       }
     },
     "/api/v1/engagement/{id}/sign": {
@@ -3496,7 +3982,17 @@
     "/api/v1/businesswoner": {
       "post": {
         "operationId": "BusinesswonerController_createBusinesswoner",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "x-recaptcha-token",
+            "in": "header",
+            "description": "reCAPTCHA v3 token for action \"business_intake\" (required when the server has RECAPTCHA_SECRET set)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3885,6 +4381,13 @@
             "schema": {}
           },
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Admin only: pending | approved | rejected",
+            "schema": {}
+          },
+          {
             "name": "zipCode",
             "required": false,
             "in": "query",
@@ -3903,15 +4406,48 @@
             "schema": {}
           },
           {
+            "name": "software",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "quickbooks",
+                "xero",
+                "freshbooks",
+                "wave",
+                "excel",
+                "bill",
+                "gusto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "skill",
+            "required": false,
+            "in": "query",
+            "description": "Partial match on skills, specializations or core bookkeeping skills",
+            "schema": {}
+          },
+          {
+            "name": "industry",
+            "required": false,
+            "in": "query",
+            "description": "Partial match on industry experience, e.g. \"Healthcare\"",
+            "schema": {}
+          },
+          {
             "name": "phoneNumber",
             "required": false,
             "in": "query",
+            "description": "Admin only",
             "schema": {}
           },
           {
             "name": "email",
             "required": false,
             "in": "query",
+            "description": "Admin only",
             "schema": {}
           },
           {
@@ -4226,6 +4762,10 @@
                     "description": "JSON array encoded as text. Files align by index where applicable.",
                     "example": "[\"Xero\",\"Payroll\"]"
                   },
+                  "lastEducationalQualification": {
+                    "type": "string",
+                    "example": "Bachelor of Business Administration"
+                  },
                   "certifications": {
                     "type": "string",
                     "description": "JSON array encoded as text. Files align by index where applicable.",
@@ -4252,6 +4792,42 @@
                     "type": "string",
                     "example": "Full-time"
                   },
+                  "profileTagline": {
+                    "type": "string",
+                    "example": "E-commerce & SaaS Bookkeeping Specialist"
+                  },
+                  "education": {
+                    "type": "string",
+                    "example": "B.S. in Accounting, State University"
+                  },
+                  "industryExperience": {
+                    "type": "string",
+                    "example": "Retail, Professional Services, Restaurants"
+                  },
+                  "workHistory": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/BookkeeperWorkHistoryDto"
+                    }
+                  },
+                  "assessmentProvider": {
+                    "type": "string",
+                    "example": "Bookkeepers Marketplace AI"
+                  },
+                  "assessmentHighlights": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "ownWordsQuote": {
+                    "type": "string",
+                    "example": "I cleaned up two years of backlogged books..."
+                  },
+                  "ownWordsContext": {
+                    "type": "string",
+                    "example": "Restaurant group cleanup project"
+                  },
                   "profilePicture": {
                     "type": "string",
                     "format": "binary"
@@ -4263,6 +4839,18 @@
                       "format": "binary"
                     },
                     "description": "Portfolio files in the same order as the portfolio JSON array"
+                  },
+                  "uploadCoverLetter": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "certificateDocuments": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "Certification PDF files in the same order as the certifications JSON array"
                   }
                 }
               }
@@ -4326,11 +4914,71 @@
         ]
       }
     },
+    "/api/v1/bookkeeper/profile/me/cv/generate": {
+      "post": {
+        "operationId": "BookkeeperController_generateMyCv",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Generate an AI CV for the authenticated bookkeeper profile",
+        "tags": [
+          "Bookkeeper"
+        ]
+      }
+    },
+    "/api/v1/bookkeeper/profile/me/cv/refine": {
+      "post": {
+        "operationId": "BookkeeperController_refineMyCv",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefineCvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Refine a section (or full) of the authenticated bookkeeper AI CV",
+        "tags": [
+          "Bookkeeper"
+        ]
+      }
+    },
     "/api/v1/bookkeeper/profile/me/application/submit": {
       "post": {
         "description": "Save profile first. Requires a PDF resume, skills, yearsOfExperience and educationalQualification. A pending submission cannot be submitted twice.",
         "operationId": "BookkeeperController_submitApplication",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "x-recaptcha-token",
+            "in": "header",
+            "description": "reCAPTCHA v3 token for action \"bookkeeper_application\" (required when the server has RECAPTCHA_SECRET set)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": ""
@@ -4342,6 +4990,78 @@
           }
         ],
         "summary": "Submit saved bookkeeper application for admin review",
+        "tags": [
+          "Bookkeeper"
+        ]
+      }
+    },
+    "/api/v1/bookkeeper/{id}/cv/generate": {
+      "post": {
+        "operationId": "BookkeeperController_generateCvById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Admin generates an AI CV for a bookkeeper",
+        "tags": [
+          "Bookkeeper"
+        ]
+      }
+    },
+    "/api/v1/bookkeeper/{id}/cv/refine": {
+      "post": {
+        "operationId": "BookkeeperController_refineCvById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "example": "507f1f77bcf86cd799439011"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefineCvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Admin refines a section (or full) of a bookkeeper AI CV",
         "tags": [
           "Bookkeeper"
         ]
@@ -4756,6 +5476,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -5326,7 +6056,7 @@
     }
   },
   "info": {
-    "title": "theresamccoy API",
+    "title": "Bookkeepers Marketplace API",
     "description": "",
     "version": "1.1.0",
     "contact": {}
@@ -5615,35 +6345,6 @@
           "password"
         ]
       },
-      "LoginAuthDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "example": "saurav@gmail.com"
-          },
-          "password": {
-            "type": "string",
-            "example": "secret123"
-          }
-        },
-        "required": [
-          "email",
-          "password"
-        ]
-      },
-      "ForgotPasswordDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "example": "saurav@gmail.com"
-          }
-        },
-        "required": [
-          "email"
-        ]
-      },
       "VerifyEmailDto": {
         "type": "object",
         "properties": {
@@ -5659,6 +6360,35 @@
         "required": [
           "email",
           "otp"
+        ]
+      },
+      "ForgotPasswordDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "saurav@gmail.com"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "LoginAuthDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "saurav@gmail.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "secret123"
+          }
+        },
+        "required": [
+          "email",
+          "password"
         ]
       },
       "ResetPasswordDto": {
@@ -6491,7 +7221,7 @@
           "date": {
             "format": "date-time",
             "type": "string",
-            "example": "2026-11-12T09:02:13.820Z"
+            "example": "2026-12-10T08:10:16.255Z"
           },
           "positionName": {
             "type": "string",
@@ -6521,6 +7251,59 @@
           "answers"
         ]
       },
+      "EngagementScopeItemDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Chart of Accounts Setup"
+          },
+          "status": {
+            "type": "string",
+            "example": "Pending"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "EngagementProjectFileDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Chart_of_Accounts_v2.xlsx"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://example.com/files/coa.xlsx"
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ]
+      },
+      "EngagementTimelineItemDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Project Kickoff"
+          },
+          "date": {
+            "type": "string",
+            "example": "Nov 1"
+          },
+          "completed": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
       "CreateEngagementDto": {
         "type": "object",
         "properties": {
@@ -6548,6 +7331,29 @@
           "bookkeeperAgreed": {
             "type": "boolean",
             "example": true
+          },
+          "deadline": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-12-31T00:00:00.000Z"
+          },
+          "scopeSummary": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementScopeItemDto"
+            }
+          },
+          "projectFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementProjectFileDto"
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementTimelineItemDto"
+            }
           }
         },
         "required": [
@@ -6559,6 +7365,15 @@
           "businessAgreed",
           "bookkeeperAgreed"
         ]
+      },
+      "DeclineEngagementDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Scope or schedule does not match."
+          }
+        }
       },
       "SignEngagementDto": {
         "type": "object",
@@ -7079,6 +7894,10 @@
           "year": {
             "type": "number",
             "example": 2024
+          },
+          "documentUrl": {
+            "type": "string",
+            "example": "https://example.com/cert.pdf"
           }
         },
         "required": [
@@ -7108,6 +7927,43 @@
         "required": [
           "title"
         ]
+      },
+      "BookkeeperWorkHistoryDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Senior Bookkeeper"
+          },
+          "industry": {
+            "type": "string",
+            "example": "Retail"
+          },
+          "employmentType": {
+            "type": "string",
+            "example": "Part-Time"
+          },
+          "workMode": {
+            "type": "string",
+            "example": "Remote"
+          },
+          "startYear": {
+            "type": "number",
+            "example": 2021
+          },
+          "endYear": {
+            "type": "number",
+            "example": 2025
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "example": true
+          },
+          "description": {
+            "type": "string",
+            "example": "Managed full-cycle bookkeeping for retail clients."
+          }
+        }
       },
       "UpdateMyBookkeeperProfileDto": {
         "type": "object",
@@ -7196,6 +8052,10 @@
               "type": "string"
             }
           },
+          "lastEducationalQualification": {
+            "type": "string",
+            "example": "Bachelor of Business Administration"
+          },
           "certifications": {
             "type": "array",
             "items": {
@@ -7224,6 +8084,42 @@
             "type": "string",
             "example": "Full-time"
           },
+          "profileTagline": {
+            "type": "string",
+            "example": "E-commerce & SaaS Bookkeeping Specialist"
+          },
+          "education": {
+            "type": "string",
+            "example": "B.S. in Accounting, State University"
+          },
+          "industryExperience": {
+            "type": "string",
+            "example": "Retail, Professional Services, Restaurants"
+          },
+          "workHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookkeeperWorkHistoryDto"
+            }
+          },
+          "assessmentProvider": {
+            "type": "string",
+            "example": "Bookkeepers Marketplace AI"
+          },
+          "assessmentHighlights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ownWordsQuote": {
+            "type": "string",
+            "example": "I cleaned up two years of backlogged books..."
+          },
+          "ownWordsContext": {
+            "type": "string",
+            "example": "Restaurant group cleanup project"
+          },
           "profilePicture": {
             "type": "string",
             "format": "binary"
@@ -7235,8 +8131,59 @@
               "format": "binary"
             },
             "description": "Portfolio files in the same order as the portfolio JSON array"
+          },
+          "uploadCoverLetter": {
+            "type": "string",
+            "format": "binary"
+          },
+          "certificateDocuments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "Certification PDF files in the same order as the certifications JSON array"
           }
         }
+      },
+      "RefineCvDto": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "full",
+              "headline",
+              "chips",
+              "summary",
+              "coreCompetencies",
+              "assessment",
+              "industriesServed",
+              "experience",
+              "ownWords",
+              "education"
+            ],
+            "example": "summary",
+            "description": "Section of the CV to refine"
+          },
+          "index": {
+            "type": "number",
+            "example": 0,
+            "description": "Zero-based item index when refining array sections such as experience"
+          },
+          "instruction": {
+            "type": "string",
+            "example": "Make the summary more concise and emphasize Shopify & Xero reconciliation."
+          },
+          "cv": {
+            "type": "object",
+            "description": "Optional CV JSON override; defaults to the stored generatedCv on the bookkeeper profile"
+          }
+        },
+        "required": [
+          "scope",
+          "instruction"
+        ]
       },
       "UpdateBookkeeperDto": {
         "type": "object",
@@ -7426,6 +8373,10 @@
           "certificateUrl": {
             "type": "string",
             "format": "binary"
+          },
+          "grade": {
+            "type": "string",
+            "example": "A+"
           }
         },
         "required": [
@@ -7463,6 +8414,32 @@
           "certificateUrl": {
             "type": "string",
             "format": "binary"
+          },
+          "grade": {
+            "type": "string",
+            "example": "A+"
+          }
+        }
+      },
+      "CreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "projectTitle": {
+            "type": "string",
+            "example": "E-commerce Bookkeeping Setup"
+          },
+          "projectValue": {
+            "type": "number",
+            "example": 2400
+          },
+          "deadline": {
+            "format": "date-time",
+            "type": "string",
+            "example": "2026-12-31T00:00:00.000Z"
+          },
+          "note": {
+            "type": "string",
+            "example": "Need Shopify + QuickBooks setup."
           }
         }
       },

@@ -41,6 +41,10 @@ export class MeetingSchedule {
   @Prop()
   meetingNote?: string;
 
+  /** Reminder keys already sent (`day_before`, `same_day`) — keeps cron jobs idempotent. */
+  @Prop({ type: [String], default: [] })
+  remindersSent!: string[];
+
   @Prop({
     type: String,
     enum: ['pending', 'scheduled', 'completed', 'cancelled'],

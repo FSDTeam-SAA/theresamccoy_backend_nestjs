@@ -16,4 +16,8 @@ export function validateProductionEnvironment(env: NodeJS.ProcessEnv) {
   if (!env.CORS_ORIGIN || env.CORS_ORIGIN === '*') {
     throw new Error('Set explicit CORS_ORIGIN values in production');
   }
+  // Proposal addendum 02: public forms must be bot-protected in production.
+  if (!env.RECAPTCHA_SECRET) {
+    throw new Error('RECAPTCHA_SECRET is required in production');
+  }
 }

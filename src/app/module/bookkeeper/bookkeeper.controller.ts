@@ -28,6 +28,7 @@ import config from '../../config';
 import type { JwtPayload } from '../../middlewares/auth.guard';
 import pick from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
+import { RecaptchaProtected } from 'src/app/middlewares/recaptcha.guard';
 import { fileUpload } from 'src/app/helpers/fileUploder';
 import { BookkeeperService } from './bookkeeper.service';
 import {
@@ -432,6 +433,7 @@ export class BookkeeperController {
   @Post('profile/me/application/submit')
   @ApiBearerAuth('access-token')
   @UseGuards(AuthGuard('bookkeeper'))
+  @RecaptchaProtected('bookkeeper_application')
   @ApiOperation({
     summary: 'Submit saved bookkeeper application for admin review',
     description:

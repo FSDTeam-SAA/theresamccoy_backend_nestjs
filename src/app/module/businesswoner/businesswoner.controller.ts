@@ -21,6 +21,7 @@ import {
 import type { Request } from 'express';
 import pick from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
+import { RecaptchaProtected } from 'src/app/middlewares/recaptcha.guard';
 import { BusinesswonerService } from './businesswoner.service';
 import { CreateBusinesswonerDto } from './dto/create-businesswoner.dto';
 import { UpdateBusinesswonerDto } from './dto/update-businesswoner.dto';
@@ -35,6 +36,7 @@ export class BusinesswonerController {
   @ApiOperation({ summary: 'Create a businesswoner' })
   @ApiBearerAuth('access-token')
   @UseGuards(AuthGuard('business'))
+  @RecaptchaProtected('business_intake')
   @HttpCode(HttpStatus.CREATED)
   async createBusinesswoner(
     @Req() req: Request,

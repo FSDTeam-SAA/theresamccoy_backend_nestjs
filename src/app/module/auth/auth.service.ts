@@ -1,6 +1,6 @@
 import { refreshCookieOptions } from './refresh-cookie';
 import { randomInt, createHash, randomBytes } from 'crypto';
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import * as jwt from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
@@ -13,6 +13,8 @@ import { CreateAuthDto } from './dto/create-auth.dto';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     private readonly jwtService: jwt.JwtService,
@@ -35,8 +37,111 @@ export class AuthService {
       email: CreateAuthDto.email,
       password: CreateAuthDto.password,
       role: CreateAuthDto.role ?? 'business',
+      ...(config.auth.requireEmailVerification
+        ? { isEmailVerified: false }
+        : { isEmailVerified: true, emailVerifiedAt: new Date() }),
     });
+    if (config.auth.requireEmailVerification) {
+      // Best effort: the account exists either way and the user can resend.
+      await this.issueEmailVerification(newUser).catch((error: unknown) =>
+        this.logger.error(
+          `Verification email to ${newUser.email} failed: ${String(error)}`,
+        ),
+      );
+    }
     return newUser;
+  }
+
+  /** Generates a 6-digit code (stored hashed, 1 h expiry) and emails it. */
+  private async issueEmailVerification(user: UserDocument) {
+    const code = randomInt(100000, 1000000).toString();
+    await this.userModel.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          emailOtpHash: createHash('sha256').update(code).digest('hex'),
+          emailOtpExpiry: new Date(Date.now() + 60 * 60 * 1000),
+          emailOtpSentAt: new Date(),
+          emailOtpAttempts: 0,
+        },
+      },
+    );
+    if (!config.email.host && config.env === 'development') {
+      // Local dev without SMTP: surface the code in the server log only.
+      this.logger.warn(
+        `[dev] Email verification code for ${user.email}: ${code}`,
+      );
+      return;
+    }
+    await sendMailer(
+      user.email,
+      'Verify your email',
+      `<div style="font-family: Arial; text-align: center;">
+        <h2 style="color:#4f46e5;">Verify your email</h2>
+        <p>Your verification code is:</p>
+        <h1 style="letter-spacing:4px;">${code}</h1>
+        <p>This code will expire in 1 hour.</p>
+      </div>`,
+    );
+  }
+
+  async resendEmailVerification(email: string) {
+    if (typeof email !== 'string')
+      throw new HttpException('Email must be a string', 400);
+    const generic = {
+      message:
+        'If the account exists and is unverified, a new code has been sent',
+    };
+    const user = await this.userModel
+      .findOne({ email: { $eq: email } })
+      .select('+emailOtpSentAt');
+    // Same response for unknown/verified accounts: no account enumeration.
+    if (!user || user.isEmailVerified !== false) return generic;
+    if (
+      user.emailOtpSentAt &&
+      Date.now() - user.emailOtpSentAt.getTime() < 60000
+    )
+      throw new HttpException(
+        'Wait 60 seconds before requesting another code',
+        429,
+      );
+    await this.issueEmailVerification(user);
+    return generic;
+  }
+
+  async confirmEmailVerification(email: string, otp: string) {
+    if (typeof email !== 'string' || typeof otp !== 'string')
+      throw new HttpException('Email and code must be strings', 400);
+    // Atomic single-use consumption, mirroring the password-reset OTP.
+    const user = await this.userModel.findOneAndUpdate(
+      {
+        email: { $eq: email },
+        isEmailVerified: false,
+        emailOtpHash: createHash('sha256').update(otp).digest('hex'),
+        emailOtpExpiry: { $gt: new Date() },
+        emailOtpAttempts: { $lt: 5 },
+      },
+      {
+        $set: { isEmailVerified: true, emailVerifiedAt: new Date() },
+        $unset: { emailOtpHash: '', emailOtpExpiry: '', emailOtpSentAt: '' },
+      },
+      { new: true },
+    );
+    if (!user) {
+      await this.userModel.updateOne(
+        {
+          email: { $eq: email },
+          isEmailVerified: false,
+          emailOtpAttempts: { $lt: 5 },
+        },
+        { $inc: { emailOtpAttempts: 1 } },
+      );
+      throw new HttpException(
+        'Invalid, expired or exhausted code; request a new one',
+        400,
+      );
+    }
+    return { message: 'Email verified successfully', email: user.email };
   }
 
   async login(loginDto: { email: string; password: string }, res: Response) {
@@ -58,6 +163,15 @@ export class AuthService {
     if (!isPasswordMatch) {
       throw new HttpException('Incorrect password', 401);
     }
+    // Checked after the password so unverified status isn't disclosed to guessers.
+    if (user.isEmailVerified === false)
+      throw new HttpException(
+        {
+          message: 'Verify your email before signing in',
+          code: 'EMAIL_NOT_VERIFIED',
+        },
+        403,
+      );
 
     const accessToken = this.jwtService.sign(
       {

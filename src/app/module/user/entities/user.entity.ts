@@ -73,6 +73,22 @@ export class User {
 
   @Prop()
   stripeAccountId!: string;
+
+  // ── Email verification (separate from the password-reset OTP fields above) ──
+  // No default on purpose: self-registered users get `false`; legacy and
+  // admin-created accounts have no value and are treated as verified.
+  @Prop()
+  isEmailVerified?: boolean;
+  @Prop()
+  emailVerifiedAt?: Date;
+  @Prop({ select: false })
+  emailOtpHash?: string;
+  @Prop({ select: false })
+  emailOtpExpiry?: Date;
+  @Prop({ select: false })
+  emailOtpSentAt?: Date;
+  @Prop({ default: 0, select: false })
+  emailOtpAttempts?: number;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

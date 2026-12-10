@@ -15,12 +15,16 @@ For `Public` routes no login is required. Other rows list allowed account roles.
 | GET | `/api/v1/admin/application-submissions` | admin | — |
 | GET | `/api/v1/admin/application-submissions/:id` | admin | — |
 | PATCH | `/api/v1/admin/application-submissions/:id/review` | admin | ReviewApplicationDto |
+| POST | `/api/v1/admin/application-submissions/:id/evaluate-ai` | admin | — |
+| GET | `/api/v1/applications/forms` | bookkeeper | — |
 | GET | `/api/v1/applications/forms/published` | bookkeeper | — |
 | GET | `/api/v1/applications/form/:formId` | bookkeeper | — |
 | POST | `/api/v1/applications/save` | bookkeeper | CreateSubmissionDto |
 | GET | `/api/v1/applications/my/:formId` | bookkeeper | — |
 | PATCH | `/api/v1/applications/:submissionId/submit` | bookkeeper | — |
 | POST | `/api/v1/auth/register` | Public | CreateAuthDto |
+| POST | `/api/v1/auth/verify-email` | Public | VerifyEmailDto |
+| POST | `/api/v1/auth/resend-verification` | Public | ForgotPasswordDto |
 | POST | `/api/v1/auth/login` | Public | LoginAuthDto |
 | POST | `/api/v1/auth/refresh` | Public | — |
 | POST | `/api/v1/auth/logout` | Public | — |
@@ -38,7 +42,11 @@ For `Public` routes no login is required. Other rows list allowed account roles.
 | GET | `/api/v1/bookkeeper/profile/me` | bookkeeper | — |
 | PATCH | `/api/v1/bookkeeper/:id/review` | admin | ReviewBookkeeperDto |
 | PATCH | `/api/v1/bookkeeper/profile/me` | bookkeeper | UpdateMyBookkeeperProfileDto |
+| POST | `/api/v1/bookkeeper/profile/me/cv/generate` | bookkeeper | — |
+| POST | `/api/v1/bookkeeper/profile/me/cv/refine` | bookkeeper | RefineCvDto |
 | POST | `/api/v1/bookkeeper/profile/me/application/submit` | bookkeeper | — |
+| POST | `/api/v1/bookkeeper/:id/cv/generate` | admin | — |
+| POST | `/api/v1/bookkeeper/:id/cv/refine` | admin | RefineCvDto |
 | GET | `/api/v1/bookkeeper/:id` | Public | — |
 | PATCH | `/api/v1/bookkeeper/:id` | bookkeeper, admin | UpdateBookkeeperDto |
 | DELETE | `/api/v1/bookkeeper/:id` | bookkeeper, admin | — |
@@ -91,14 +99,22 @@ For `Public` routes no login is required. Other rows list allowed account roles.
 | GET | `/api/v1/course/:courseId/progress` | bookkeeper | — |
 | POST | `/api/v1/course/:courseId/lesson/:lessonId/assignment` | bookkeeper | — |
 | GET | `/api/v1/course/:courseId/submissions/me` | bookkeeper | — |
+| GET | `/api/v1/course/:courseId/lesson/:lessonId/note` | bookkeeper | — |
+| PUT | `/api/v1/course/:courseId/lesson/:lessonId/note` | bookkeeper | { note: string } |
 | GET | `/api/v1/dashboard/me` | business, bookkeeper | — |
 | GET | `/api/v1/dashboard/overview` | admin | — |
 | GET | `/api/v1/dashboard/chart` | admin | — |
+| GET | `/api/v1/dashboard/bookkeeper` | bookkeeper | — |
+| GET | `/api/v1/dashboard/business` | business | — |
 | POST | `/api/v1/engagement` | admin | CreateEngagementDto |
 | GET | `/api/v1/engagement` | admin, business, bookkeeper | — |
+| GET | `/api/v1/engagement/messages/inbox` | admin, business, bookkeeper | — |
+| GET | `/api/v1/engagement/support/messages` | admin, business, bookkeeper | — |
+| POST | `/api/v1/engagement/support/messages` | admin, business, bookkeeper | SendMessageDto |
 | GET | `/api/v1/engagement/inbox/me` | business, bookkeeper | — |
 | PATCH | `/api/v1/engagement/:id/messages/read` | business, bookkeeper | ReadMessagesDto |
 | GET | `/api/v1/engagement/:id` | admin, business, bookkeeper | — |
+| POST | `/api/v1/engagement/:id/decline` | bookkeeper, business | DeclineEngagementDto |
 | POST | `/api/v1/engagement/:id/sign` | bookkeeper, business | SignEngagementDto |
 | POST | `/api/v1/engagement/:id/payment` | business | — |
 | GET | `/api/v1/engagement/:id/contacts` | bookkeeper, business | — |
@@ -113,12 +129,16 @@ For `Public` routes no login is required. Other rows list allowed account roles.
 | PATCH | `/api/v1/meeting-schedule/:id` | admin | CreateMeetingScheduleDto |
 | DELETE | `/api/v1/meeting-schedule/:id` | admin | — |
 | PATCH | `/api/v1/meeting-schedule/:id/status` | admin, business, bookkeeper | ChangeMeetingStatusDto |
+| GET | `/api/v1/notifications` | bookkeeper, business, admin | — |
+| GET | `/api/v1/notifications/unread-count` | bookkeeper, business, admin | — |
+| PATCH | `/api/v1/notifications/read-all` | bookkeeper, business, admin | — |
+| PATCH | `/api/v1/notifications/:id/read` | bookkeeper, business, admin | — |
 | POST | `/api/v1/payment/:subscribeId` | business, bookkeeper | — |
 | GET | `/api/v1/payment` | admin | — |
 | GET | `/api/v1/payment/me/history` | business, bookkeeper | — |
 | GET | `/api/v1/payment/:id` | admin | — |
 | GET | `/api/v1/request` | admin, admin | — |
-| POST | `/api/v1/request/:bookkeeperId` | business | — |
+| POST | `/api/v1/request/:bookkeeperId` | business | CreateRequestDto |
 | GET | `/api/v1/request/my-requests` | bookkeeper, business | — |
 | PATCH | `/api/v1/request/accept/:requestId` | bookkeeper | — |
 | PATCH | `/api/v1/request/reject/:requestId` | bookkeeper | — |

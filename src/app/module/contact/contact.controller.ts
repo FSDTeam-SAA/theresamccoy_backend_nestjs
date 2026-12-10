@@ -24,6 +24,7 @@ import {
 import type { Request } from 'express';
 import pick from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
+import { RecaptchaProtected } from 'src/app/middlewares/recaptcha.guard';
 
 @ApiTags('contact')
 @Controller('contact')
@@ -31,6 +32,7 @@ export class ContactController {
   constructor(private readonly contactService: ContactService) {}
 
   @Post()
+  @RecaptchaProtected('contact')
   @ApiOperation({
     summary: 'create contact',
   })

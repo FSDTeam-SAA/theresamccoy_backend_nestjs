@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { DomainEvents } from '../../events/domain-events';
 import { Model } from 'mongoose';
 import buildWhereConditions from '../../helpers/buildWhereConditions';
 import paginationHelper, { IOptions } from '../../helpers/pagenation';
@@ -27,6 +28,7 @@ export class RequestService {
     private readonly businesswonerModel: Model<BusinesswonerDocument>,
     @InjectModel(Bookkeeper.name)
     private readonly bookkeeperModel: Model<BookkeeperDocument>,
+    private readonly events: DomainEvents,
   ) {}
 
   async createRequest(
@@ -65,6 +67,12 @@ export class RequestService {
         : {}),
       ...(dto?.deadline ? { deadline: dto.deadline } : {}),
       ...(dto?.note ? { note: dto.note } : {}),
+    });
+    this.events.emit('request.created', {
+      requestId: String(request._id),
+      businessUserId: String(businessId),
+      bookkeeperUserId: String(bookkeperUser._id),
+      projectTitle: request.projectTitle,
     });
     return request;
   }
@@ -212,6 +220,13 @@ export class RequestService {
         'Only the assigned bookkeeper can respond to a pending request',
         409,
       );
+    this.events.emit('request.responded', {
+      requestId: String(request._id),
+      status: status as 'accepted' | 'rejected',
+      businessProfileId: String(request.businessId),
+      bookkeeperUserId: String(userId),
+      projectTitle: request.projectTitle,
+    });
     return request;
   }
 }

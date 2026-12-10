@@ -15,6 +15,7 @@ import {
 } from '../businesswoner/entities/businesswoner.entity';
 import { Request, RequestDocument } from '../request/entities/request.entity';
 import { CreateMeetingScheduleDto } from './dto/create-meeting-schedule.dto';
+import { DomainEvents } from '../../events/domain-events';
 import {
   MeetingSchedule,
   MeetingScheduleDocument,
@@ -31,6 +32,7 @@ export class MeetingScheduleService {
     private readonly businesswonerModel: Model<BusinesswonerDocument>,
     @InjectModel(Bookkeeper.name)
     private readonly bookkeeperModel: Model<BookkeeperDocument>,
+    private readonly events: DomainEvents,
   ) {}
 
   async scheduleMeeting(
@@ -71,6 +73,14 @@ export class MeetingScheduleService {
       status: 'scheduled',
     });
 
+    this.events.emit('meeting.scheduled', {
+      meetingId: String(meetingSchedule._id),
+      businessProfileId: String(meetingSchedule.businessId),
+      bookkeeperProfileId: String(meetingSchedule.bookkeeperId),
+      date: meetingSchedule.date,
+      time: meetingSchedule.time,
+      meetingLink: meetingSchedule.meetingLink,
+    });
     return meetingSchedule;
   }
 
@@ -329,6 +339,12 @@ export class MeetingScheduleService {
         HttpStatus.CONFLICT,
       );
     }
+    this.events.emit('meeting.status_changed', {
+      meetingId: String(updatedSchedule._id),
+      status: status as 'completed' | 'cancelled',
+      businessProfileId: String(updatedSchedule.businessId),
+      bookkeeperProfileId: String(updatedSchedule.bookkeeperId),
+    });
     return updatedSchedule;
   }
 }

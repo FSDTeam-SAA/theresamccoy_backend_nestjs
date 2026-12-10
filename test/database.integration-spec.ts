@@ -3,9 +3,10 @@ import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { Connection, Model } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import request from 'supertest';
 import path from 'path';
+import { createHash } from 'crypto';
 
 describe('isolated MongoDB API workflows', () => {
   let mongo: MongoMemoryServer;
@@ -78,6 +79,11 @@ describe('isolated MongoDB API workflows', () => {
       else bookkeeperId = response.body.data._id;
       expect(response.body.data).not.toHaveProperty('password');
     }
+    // Registration now requires email verification (covered by its own test below).
+    await model('User').updateMany(
+      { email: { $in: ['business@example.com', 'bookkeeper@example.com'] } },
+      { $set: { isEmailVerified: true } },
+    );
     const login = async (email: string) =>
       (
         await api()
@@ -130,6 +136,84 @@ describe('isolated MongoDB API workflows', () => {
       .post('/api/v1/auth/refresh')
       .set('Cookie', 'refreshToken=invalid-token')
       .expect(401);
+  });
+
+  it('requires email verification after self-registration', async () => {
+    const email = 'verify-me@example.com';
+    await api()
+      .post('/api/v1/auth/register')
+      .send({
+        firstName: 'Verify',
+        lastName: 'Me',
+        email,
+        password: 'Integration123!',
+        role: 'bookkeeper',
+      })
+      .expect(201);
+    const blocked = await api()
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'Integration123!' })
+      .expect(403);
+    expect(blocked.body.code).toBe('EMAIL_NOT_VERIFIED');
+    // A wrong password must not reveal verification status.
+    await api()
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'Wrong-password1!' })
+      .expect(401);
+    // Code storage: hashed and never selected by default.
+    const stored = await model('User')
+      .findOne({ email })
+      .select('+emailOtpHash')
+      .lean<any>();
+    expect(stored.isEmailVerified).toBe(false);
+    expect(stored.emailOtpHash).toMatch(/^[a-f0-9]{64}$/);
+    await model('User').updateOne(
+      { email },
+      {
+        $set: {
+          emailOtpHash: createHash('sha256').update('654321').digest('hex'),
+          emailOtpExpiry: new Date(Date.now() + 60000),
+          emailOtpAttempts: 0,
+        },
+      },
+    );
+    await api()
+      .post('/api/v1/auth/verify-email')
+      .send({ email, otp: '000000' })
+      .expect(400);
+    await api()
+      .post('/api/v1/auth/verify-email')
+      .send({ email, otp: '654321' })
+      .expect(200);
+    // Single use.
+    await api()
+      .post('/api/v1/auth/verify-email')
+      .send({ email, otp: '654321' })
+      .expect(400);
+    await api()
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'Integration123!' })
+      .expect(200);
+    // Resend never reveals whether an account exists or is already verified.
+    for (const target of [email, 'nobody@example.com']) {
+      const res = await api()
+        .post('/api/v1/auth/resend-verification')
+        .send({ email: target })
+        .expect(200);
+      expect(res.body.data.message).toMatch(/If the account exists/);
+    }
+    // Accounts created before this feature (no flag) can still sign in.
+    await model('User').create({
+      firstName: 'Legacy',
+      lastName: 'User',
+      email: 'legacy@example.com',
+      password: 'Integration123!',
+      role: 'business',
+    });
+    await api()
+      .post('/api/v1/auth/login')
+      .send({ email: 'legacy@example.com', password: 'Integration123!' })
+      .expect(200);
   });
 
   it('persists CMS content and keeps unpublished pages private', async () => {
@@ -786,8 +870,148 @@ describe('isolated MongoDB API workflows', () => {
       .expect(200);
   });
 
+  it('turns lifecycle events into scoped notifications (workflow automation)', async () => {
+    // Listeners run asynchronously after the emitting request; poll briefly.
+    const typesFor = async (token: string) => {
+      const res = await api()
+        .get('/api/v1/notifications?limit=50')
+        .set('Authorization', auth(token))
+        .expect(200);
+      return res.body as {
+        data: Array<{ _id: string; type: string; readAt?: string }>;
+        meta: { unread: number };
+      };
+    };
+    let business = await typesFor(businessToken);
+    for (
+      let i = 0;
+      i < 20 && !business.data.some((n) => n.type === 'engagement.completed');
+      i++
+    ) {
+      await new Promise((r) => setTimeout(r, 100));
+      business = await typesFor(businessToken);
+    }
+    const businessTypes = business.data.map((n) => n.type);
+    expect(businessTypes).toEqual(
+      expect.arrayContaining([
+        'engagement.created',
+        'engagement.signed',
+        'engagement.payment_succeeded',
+        'engagement.completed',
+      ]),
+    );
+    // The duplicate Stripe webhook in the previous test must not notify twice.
+    expect(
+      businessTypes.filter((t) => t === 'engagement.payment_succeeded'),
+    ).toHaveLength(1);
+    const bookkeeper = await typesFor(bookkeeperToken);
+    expect(bookkeeper.data.map((n) => n.type)).toEqual(
+      expect.arrayContaining([
+        'engagement.created',
+        'engagement.payment_succeeded',
+        'engagement.completed',
+      ]),
+    );
+    // Admins are told about actionable workflow steps.
+    const admin = await typesFor(adminToken);
+    expect(admin.data.map((n) => n.type)).toContain(
+      'engagement.payment_succeeded',
+    );
+
+    // Users can only mark their own notifications.
+    const target = business.data[0];
+    const foreign = await api()
+      .patch(`/api/v1/notifications/${target._id}/read`)
+      .set('Authorization', auth(bookkeeperToken))
+      .expect(200);
+    expect(foreign.body.data.markedRead).toBe(0);
+    await api()
+      .patch(`/api/v1/notifications/${target._id}/read`)
+      .set('Authorization', auth(businessToken))
+      .expect(200);
+    const count = await api()
+      .get('/api/v1/notifications/unread-count')
+      .set('Authorization', auth(businessToken))
+      .expect(200);
+    expect(count.body.data.unreadCount).toBe(business.meta.unread - 1);
+    await api()
+      .patch('/api/v1/notifications/read-all')
+      .set('Authorization', auth(businessToken))
+      .expect(200);
+    const after = await typesFor(businessToken);
+    expect(after.meta.unread).toBe(0);
+    await api().get('/api/v1/notifications').expect(401);
+  });
+
+  it('sends each scheduled reminder exactly once', async () => {
+    // Deferred like AppModule: config must load after MONGO_URI is set in beforeAll.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const {
+      ReminderScheduler,
+    } = require('../src/app/module/notification/reminder.scheduler');
+    const scheduler = app.get<any>(ReminderScheduler);
+    const now = new Date('2030-03-10T09:00:00Z');
+    // Self-contained: reuse the participants' profiles, inserting raw ones if
+    // earlier tests didn't create them (the scheduler only needs `userId`).
+    const profileFor = async (name: string, userId: string) => {
+      const existing = await model(name).findOne({ userId });
+      if (existing) return existing;
+      const { insertedId } = await model(name).collection.insertOne({
+        userId: new Types.ObjectId(userId),
+      });
+      return { _id: insertedId };
+    };
+    const bookkeeperProfile = await profileFor('Bookkeeper', bookkeeperId);
+    const businessProfile = await profileFor('Businesswoner', businessId);
+    const meeting = await model('MeetingSchedule').create({
+      requestId: new Types.ObjectId(),
+      bookkeeperId: bookkeeperProfile._id,
+      businessId: businessProfile._id,
+      date: '2030-03-11',
+      time: '10:00 AM',
+      meetingLink: 'https://meet.example.com/x',
+      status: 'scheduled',
+    });
+    const stale = await model('Engagement').create({
+      meetingId: new Types.ObjectId(),
+      requestId: new Types.ObjectId(),
+      businessId,
+      bookkeeperId,
+      createdBy: businessId,
+      projectTitle: 'Reminder project',
+      projectDetails: 'Details',
+      contractText: 'Contract',
+      projectValueCents: 50000,
+      platformFeeCents: 5000,
+      businessAgreed: true,
+      bookkeeperAgreed: true,
+      status: 'contacted',
+    });
+    // Make the contract look 3 days old without touching updatedAt via Mongoose.
+    await model('Engagement').collection.updateOne(
+      { _id: stale._id },
+      { $set: { updatedAt: new Date('2030-03-07T09:00:00Z') } },
+    );
+
+    const first = await scheduler.run(now);
+    expect(first).toBe(2); // meeting "tomorrow" + bookkeeper signature nudge
+    expect(await scheduler.run(now)).toBe(0); // idempotent
+    expect(
+      (await model('MeetingSchedule').findById(meeting._id)).remindersSent,
+    ).toEqual(['day_before']);
+    expect(
+      (await model('Engagement').findById(stale._id)).remindersSent,
+    ).toEqual(['sign:contacted']);
+    const reminders = await model('Notification')
+      .find({ type: { $in: ['meeting.reminder', 'engagement.sign_reminder'] } })
+      .lean();
+    // Meeting: both parties; signature: only the bookkeeper (signs first).
+    expect(reminders.map((n: any) => String(n.userId)).sort()).toEqual(
+      [businessId, bookkeeperId, bookkeeperId].sort(),
+    );
+  });
+
   it('consumes OTP and reset proof once with real password hashing', async () => {
-    const { createHash } = require('crypto');
     await model('User').updateOne(
       { _id: bookkeeperId },
       {

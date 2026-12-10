@@ -8,6 +8,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { JwtPayload } from '../../middlewares/auth.guard';
+import { DomainEvents } from '../../events/domain-events';
 import { Engagement } from '../engagement/entities/engagement.entity';
 import { CreateReviewDto } from './dto/review.dto';
 import { Review, ReviewDocument } from './entities/review.entity';
@@ -18,6 +19,7 @@ export class ReviewService {
     @InjectModel(Review.name) private readonly reviews: Model<ReviewDocument>,
     @InjectModel(Engagement.name)
     private readonly engagements: Model<Engagement>,
+    private readonly events: DomainEvents,
   ) {}
   async create(dto: CreateReviewDto, actor: JwtPayload) {
     const engagement = await this.engagements.findById(dto.engagementId);
@@ -34,11 +36,18 @@ export class ReviewService {
         ? engagement.bookkeeperId
         : engagement.businessId;
     try {
-      return await this.reviews.create({
+      const review = await this.reviews.create({
         ...dto,
         reviewerId: actor.id,
         revieweeId,
       });
+      this.events.emit('review.created', {
+        reviewId: String(review._id),
+        engagementId: String(engagement._id),
+        revieweeId: String(revieweeId),
+        rating: review.rating,
+      });
+      return review;
     } catch (error) {
       if ((error as { code?: number }).code === 11000)
         throw new ConflictException('You already reviewed this engagement');

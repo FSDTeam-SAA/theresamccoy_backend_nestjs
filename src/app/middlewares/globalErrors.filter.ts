@@ -48,6 +48,8 @@ export interface TErrorResponse {
   statusCode: number;
   message: string;
   errorSources: TErrorSource[];
+  /** Stable machine-readable code (e.g. EMAIL_NOT_VERIFIED) when the thrower supplied one. */
+  code?: string;
   stack?: string | null;
 }
 
@@ -173,11 +175,21 @@ export class GlobalExceptionFilter<T> implements ExceptionFilter {
       errorSources = [{ path: '', message: err.message }];
     }
 
+    const thrown =
+      err instanceof HttpException ? (err.getResponse() as unknown) : null;
+    const code =
+      thrown &&
+      typeof thrown === 'object' &&
+      typeof (thrown as { code?: unknown }).code === 'string'
+        ? (thrown as { code: string }).code
+        : undefined;
+
     const body: TErrorResponse = {
       success: false,
       statusCode,
       message,
       errorSources,
+      ...(code ? { code } : {}),
       stack: isDev && err instanceof Error ? err.stack : null,
     };
 

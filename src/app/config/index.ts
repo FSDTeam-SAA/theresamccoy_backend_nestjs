@@ -67,6 +67,27 @@ export default {
     secretKey: process.env.STRIPE_SECRET_KEY,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   },
+  auth: {
+    // Proposal addendum 03: email verification is part of the auth lifecycle.
+    requireEmailVerification:
+      process.env.REQUIRE_EMAIL_VERIFICATION !== 'false',
+  },
+  recaptcha: {
+    // Unset secret disables the check (local dev / tests). Required in production.
+    secret: process.env.RECAPTCHA_SECRET,
+    minScore: toNumber(process.env.RECAPTCHA_MIN_SCORE, 0.5),
+  },
+  // Shared secret letting trusted frontend servers (SSR, NextAuth) bypass the
+  // per-client rate limit. Leave unset to disable the bypass.
+  internalApiKey: process.env.INTERNAL_API_KEY,
+  // Express `trust proxy` (e.g. `1` or `loopback`) so req.ip is the real client
+  // behind Nginx/Docker. Unset = do not trust X-Forwarded-For.
+  trustProxy: process.env.TRUST_PROXY,
+  throttle: {
+    // Requests per minute per client IP.
+    globalPerMinute: toNumber(process.env.THROTTLE_GLOBAL_PER_MINUTE, 120),
+    authPerMinute: toNumber(process.env.THROTTLE_AUTH_PER_MINUTE, 10),
+  },
   ai: {
     baseUrl: (
       process.env.AI_SERVICE_URL || 'https://ai.bookkeepersmarketplace.store'

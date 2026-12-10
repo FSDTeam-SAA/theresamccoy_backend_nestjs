@@ -109,6 +109,24 @@
           }
         },
         {
+          "name": "POST /api/v1/admin/application-submissions/:id/evaluate-ai",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/application-submissions/{{id}}/evaluate-ai",
+            "description": "Access: admin. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "GET /api/v1/applications/forms",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/applications/forms",
+            "description": "Access: bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
           "name": "GET /api/v1/applications/forms/published",
           "request": {
             "method": "GET",
@@ -168,6 +186,30 @@
             },
             "url": "{{baseUrl}}/api/v1/auth/register",
             "description": "Access: Public. Body: CreateAuthDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/verify-email",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/verify-email",
+            "description": "Access: Public. Body: VerifyEmailDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/resend-verification",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/resend-verification",
+            "description": "Access: Public. Body: ForgotPasswordDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
           }
         },
         {
@@ -350,12 +392,48 @@
           }
         },
         {
+          "name": "POST /api/v1/bookkeeper/profile/me/cv/generate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/bookkeeper/profile/me/cv/generate",
+            "description": "Access: bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "POST /api/v1/bookkeeper/profile/me/cv/refine",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/bookkeeper/profile/me/cv/refine",
+            "description": "Access: bookkeeper. Body: RefineCvDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
           "name": "POST /api/v1/bookkeeper/profile/me/application/submit",
           "request": {
             "method": "POST",
             "header": [],
             "url": "{{baseUrl}}/api/v1/bookkeeper/profile/me/application/submit",
             "description": "Access: bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "POST /api/v1/bookkeeper/:id/cv/generate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/bookkeeper/{{id}}/cv/generate",
+            "description": "Access: admin. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "POST /api/v1/bookkeeper/:id/cv/refine",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/bookkeeper/{{id}}/cv/refine",
+            "description": "Access: admin. Body: RefineCvDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
           }
         },
         {
@@ -862,6 +940,24 @@
             "url": "{{baseUrl}}/api/v1/course/{{courseId}}/submissions/me",
             "description": "Access: bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
           }
+        },
+        {
+          "name": "GET /api/v1/course/:courseId/lesson/:lessonId/note",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/course/{{courseId}}/lesson/{{lessonId}}/note",
+            "description": "Access: bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "PUT /api/v1/course/:courseId/lesson/:lessonId/note",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/course/{{courseId}}/lesson/{{lessonId}}/note",
+            "description": "Access: bookkeeper. Body: { note: string }. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
         }
       ]
     },
@@ -894,6 +990,24 @@
             "url": "{{baseUrl}}/api/v1/dashboard/chart",
             "description": "Access: admin. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
           }
+        },
+        {
+          "name": "GET /api/v1/dashboard/bookkeeper",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/dashboard/bookkeeper",
+            "description": "Access: bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "GET /api/v1/dashboard/business",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/dashboard/business",
+            "description": "Access: business. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
         }
       ]
     },
@@ -916,6 +1030,33 @@
             "header": [],
             "url": "{{baseUrl}}/api/v1/engagement",
             "description": "Access: admin, business, bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "GET /api/v1/engagement/messages/inbox",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/engagement/messages/inbox",
+            "description": "Access: admin, business, bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "GET /api/v1/engagement/support/messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/engagement/support/messages",
+            "description": "Access: admin, business, bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "POST /api/v1/engagement/support/messages",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/engagement/support/messages",
+            "description": "Access: admin, business, bookkeeper. Body: SendMessageDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
           }
         },
         {
@@ -943,6 +1084,15 @@
             "header": [],
             "url": "{{baseUrl}}/api/v1/engagement/{{id}}",
             "description": "Access: admin, business, bookkeeper. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "POST /api/v1/engagement/:id/decline",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/engagement/{{id}}/decline",
+            "description": "Access: bookkeeper, business. Body: DeclineEngagementDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
           }
         },
         {
@@ -1084,6 +1234,47 @@
       ]
     },
     {
+      "name": "notification",
+      "item": [
+        {
+          "name": "GET /api/v1/notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications",
+            "description": "Access: bookkeeper, business, admin. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "GET /api/v1/notifications/unread-count",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications/unread-count",
+            "description": "Access: bookkeeper, business, admin. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/notifications/read-all",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications/read-all",
+            "description": "Access: bookkeeper, business, admin. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/notifications/:id/read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/notifications/{{id}}/read",
+            "description": "Access: bookkeeper, business, admin. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+          }
+        }
+      ]
+    },
+    {
       "name": "payment",
       "item": [
         {
@@ -1142,7 +1333,7 @@
             "method": "POST",
             "header": [],
             "url": "{{baseUrl}}/api/v1/request/{{bookkeeperId}}",
-            "description": "Access: business. Body: —. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
+            "description": "Access: business. Body: CreateRequestDto. Use Swagger request schema at /api/docs. Mutations require real input; this collection is an inventory, not a blind collection runner."
           }
         },
         {
