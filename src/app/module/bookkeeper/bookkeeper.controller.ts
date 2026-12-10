@@ -212,6 +212,16 @@ export class BookkeeperController {
       'Partial match on skills, specializations or core bookkeeping skills',
   })
   @ApiQuery({
+    name: 'certification',
+    required: false,
+    description: 'Partial match on certification title, e.g. "Xero"',
+  })
+  @ApiQuery({
+    name: 'minExperience',
+    required: false,
+    description: 'Minimum years of experience',
+  })
+  @ApiQuery({
     name: 'software',
     required: false,
     enum: [
@@ -271,6 +281,8 @@ export class BookkeeperController {
       'industry',
       'skill',
       'software',
+      'certification',
+      'minExperience',
       // Private contact fields are redacted for non-admins, so they must not be
       // filterable either — otherwise callers could probe them by equality match.
       ...(isAdmin ? ['email', 'phoneNumber', 'status'] : []),

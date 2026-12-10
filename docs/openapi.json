@@ -4423,6 +4423,20 @@
             }
           },
           {
+            "name": "minExperience",
+            "required": false,
+            "in": "query",
+            "description": "Minimum years of experience",
+            "schema": {}
+          },
+          {
+            "name": "certification",
+            "required": false,
+            "in": "query",
+            "description": "Partial match on certification title, e.g. \"Xero\"",
+            "schema": {}
+          },
+          {
             "name": "skill",
             "required": false,
             "in": "query",
@@ -7221,7 +7235,7 @@
           "date": {
             "format": "date-time",
             "type": "string",
-            "example": "2026-12-10T08:10:16.255Z"
+            "example": "2026-12-10T10:19:58.327Z"
           },
           "positionName": {
             "type": "string",
