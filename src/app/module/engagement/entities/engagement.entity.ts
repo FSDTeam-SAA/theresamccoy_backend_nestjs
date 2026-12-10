@@ -160,17 +160,4 @@ export const EngagementMessageSchema =
   SchemaFactory.createForClass(EngagementMessage);
 EngagementMessageSchema.index({ engagementId: 1, _id: -1 });
 
-@Schema({ timestamps: true })
-export class SupportMessage {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
-  userId!: Types.ObjectId;
-
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
-  senderId!: Types.ObjectId;
-
-  @Prop({ required: true, maxlength: 5000 })
-  text!: string;
-}
-
-export const SupportMessageSchema =
-  SchemaFactory.createForClass(SupportMessage);
+// Support messages live in module/support/support.entity.ts (single canonical schema).

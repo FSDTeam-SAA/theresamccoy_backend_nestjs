@@ -11,6 +11,7 @@ import {
   BusinesswonerDocument,
   BusinesswonerStatus,
 } from '../businesswoner/entities/businesswoner.entity';
+import { escapeSearch } from '../../helpers/buildWhereConditions';
 
 interface MatchOptions {
   searchTerm?: string;
@@ -40,7 +41,8 @@ export class MatchBookkeepersService {
       );
     }
 
-    const searchTerm = options.searchTerm?.trim();
+    const searchTerm =
+      typeof options.searchTerm === 'string' ? options.searchTerm.trim() : '';
     const search = searchTerm
       ? {
           $or: [
@@ -50,7 +52,8 @@ export class MatchBookkeepersService {
             'state',
             'industryExperience',
           ].map((field) => ({
-            [field]: { $regex: searchTerm, $options: 'i' },
+            // Escape user input: a raw regex allows ReDoS and pattern injection.
+            [field]: { $regex: escapeSearch(searchTerm), $options: 'i' },
           })),
         }
       : {};

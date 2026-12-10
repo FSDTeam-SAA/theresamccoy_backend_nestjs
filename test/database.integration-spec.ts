@@ -595,6 +595,79 @@ describe('isolated MongoDB API workflows', () => {
       .expect(200);
     expect(other.body.data).toEqual([]);
   });
+  it('shares one support store between legacy engagement routes and /support', async () => {
+    // Regression: both modules used to register different `SupportMessage` schemas.
+    await api()
+      .post('/api/v1/engagement/support/messages')
+      .set('Authorization', auth(bookkeeperToken))
+      .send({ text: 'Legacy route question' })
+      .expect(201);
+    const adminView = await api()
+      .get('/api/v1/support/admin/' + bookkeeperId)
+      .set('Authorization', auth(adminToken))
+      .expect(200);
+    expect(adminView.body.data[0]).toMatchObject({
+      text: 'Legacy route question',
+      fromAdmin: false,
+    });
+    await api()
+      .post('/api/v1/engagement/support/messages?userId=' + bookkeeperId)
+      .set('Authorization', auth(adminToken))
+      .send({ text: 'Legacy route answer' })
+      .expect(201);
+    const unread = await api()
+      .get('/api/v1/support/me/unread')
+      .set('Authorization', auth(bookkeeperToken))
+      .expect(200);
+    expect(unread.body.data.unreadCount).toBe(1);
+    const legacyThread = await api()
+      .get('/api/v1/engagement/support/messages')
+      .set('Authorization', auth(bookkeeperToken))
+      .expect(200);
+    expect(legacyThread.body.data.map((m: any) => m.text)).toEqual([
+      'Legacy route answer',
+      'Legacy route question',
+    ]);
+  });
+  it('hides contact fields from public marketplace search and supports skill filters', async () => {
+    // Self-contained approved profile; `firstName=Filtera` scopes every query to it.
+    const owner = await model('User').create({
+      firstName: 'Filtera',
+      lastName: 'Test',
+      email: 'filters@example.com',
+      password: 'Integration123!',
+      role: 'bookkeeper',
+    });
+    await model('Bookkeeper').create({
+      userId: owner._id,
+      firstName: 'Filtera',
+      lastName: 'Test',
+      email: 'filters@example.com',
+      status: 'approved',
+      xero: 'Advanced',
+      gusto: 'None',
+      skills: ['Payroll'],
+      industryExperience: 'Finance, Healthcare',
+    });
+    const total = async (query: string, token?: string) => {
+      const req = api().get('/api/v1/bookkeeper' + query);
+      if (token) req.set('Authorization', auth(token));
+      return (await req.expect(200)).body.meta.total;
+    };
+    const mine = '?firstName=Filtera';
+    expect(await total(mine)).toBe(1);
+    // Private contact data can't be probed through search or filters by the public…
+    expect(await total('?searchTerm=filters@example.com')).toBe(0);
+    expect(await total(mine + '&email=nobody@example.com')).toBe(1);
+    // …but admins can still search by it.
+    expect(await total('?searchTerm=filters@example.com', adminToken)).toBe(1);
+    expect(await total(mine + '&software=xero')).toBe(1);
+    expect(await total(mine + '&software=gusto')).toBe(0);
+    expect(await total(mine + '&skill=payroll')).toBe(1);
+    expect(await total(mine + '&industry=healthcare&skill=payroll')).toBe(1);
+    expect(await total(mine + '&industry=retail')).toBe(0);
+    await api().get('/api/v1/bookkeeper?software=oracle').expect(400);
+  });
   it('enforces contract order and payment-gated messaging with a simulated verified payment', async () => {
     const business = await model('Businesswoner').create({
       userId: businessId,

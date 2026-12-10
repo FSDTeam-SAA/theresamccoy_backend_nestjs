@@ -24,8 +24,8 @@ import {
   Engagement,
   EngagementDocument,
   EngagementMessage,
-  SupportMessage,
 } from './entities/engagement.entity';
+import { SupportService } from '../support/support.service';
 export function calculateFee(projectValue: number) {
   if (
     !Number.isFinite(projectValue) ||
@@ -60,8 +60,7 @@ export class EngagementService {
     @InjectModel(User.name) private readonly users: Model<User>,
     @InjectModel(EngagementMessage.name)
     private readonly messages: Model<EngagementMessage>,
-    @InjectModel(SupportMessage.name)
-    private readonly supportMessages: Model<SupportMessage>,
+    private readonly support: SupportService,
   ) {}
 
   async create(dto: CreateEngagementDto, actor: JwtPayload) {
@@ -366,13 +365,9 @@ export class EngagementService {
       }),
     );
 
-    const lastSupportMessage =
-      actor.role === 'admin'
-        ? await this.supportMessages.findOne().sort({ _id: -1 }).lean()
-        : await this.supportMessages
-            .findOne({ userId: actor.id })
-            .sort({ _id: -1 })
-            .lean();
+    const lastSupportMessage = await this.support.latest(
+      actor.role === 'admin' ? undefined : actor.id,
+    );
 
     return {
       supportThread: {
@@ -386,21 +381,10 @@ export class EngagementService {
   async listSupportMessages(actor: JwtPayload, targetUserId?: string) {
     const userId = actor.role === 'admin' ? targetUserId : actor.id;
     if (!userId || !Types.ObjectId.isValid(userId)) {
-      if (actor.role === 'admin') {
-        return this.supportMessages
-          .find()
-          .populate('userId', 'firstName lastName profilePicture role')
-          .populate('senderId', 'firstName lastName profilePicture role')
-          .sort({ _id: -1 })
-          .limit(50);
-      }
+      if (actor.role === 'admin') return this.support.recentAll();
       throw new BadRequestException('Invalid user ID');
     }
-    return this.supportMessages
-      .find({ userId })
-      .populate('senderId', 'firstName lastName profilePicture role')
-      .sort({ _id: -1 })
-      .limit(50);
+    return this.support.thread(userId);
   }
 
   async sendSupportMessage(
@@ -417,11 +401,8 @@ export class EngagementService {
         'Target userId is required for admin support replies',
       );
     }
-    return this.supportMessages.create({
-      userId,
-      senderId: actor.id,
-      text: text.trim(),
-    });
+    // Delegates to the canonical support store so `fromAdmin`/unread tracking stay consistent.
+    return this.support.send(userId, actor, text);
   }
 
   private extractId(ref: unknown): string {

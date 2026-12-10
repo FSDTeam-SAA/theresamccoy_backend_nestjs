@@ -59,6 +59,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
+      # Must run before `npm ci`/build: those would execute an injected payload.
+      - name: Check for hidden injected payloads
+        run: node scripts/check-hidden-payloads.cjs
+
       - name: Install dependencies
         run: npm ci
 

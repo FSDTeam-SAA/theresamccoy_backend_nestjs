@@ -2,7 +2,9 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import buildWhereConditions from 'src/app/helpers/buildWhereConditions';
+import buildWhereConditions, {
+  escapeSearch,
+} from 'src/app/helpers/buildWhereConditions';
 import paginationHelper, { IOptions } from 'src/app/helpers/pagenation';
 import { IFilterParams } from 'src/app/helpers/pick';
 
@@ -33,6 +35,17 @@ import {
   BookkeeperDocument,
   BookkeeperStatus,
 } from './entities/bookkeeper.entity';
+
+/** Marketplace `software` filter value → Bookkeeper proficiency fields (DTO spellings kept). */
+const SOFTWARE_FIELDS: Record<string, string[]> = {
+  quickbooks: ['quiceBooksOnline', 'quickBooksDesktop'],
+  xero: ['xero'],
+  freshbooks: ['freshBooks'],
+  wave: ['waveAccounting'],
+  excel: ['excelSheets'],
+  bill: ['billMemo'],
+  gusto: ['gusto'],
+};
 
 @Injectable()
 export class BookkeeperService {
@@ -208,21 +221,23 @@ export class BookkeeperService {
     const isAdmin =
       requesterRoleOrAdmin === 'admin' || requesterRoleOrAdmin === true;
 
-    const extraConditions: Record<string, unknown> = {};
+    const { industry, skill, software, ...plainFilters } = params;
+    const extraConditions: Record<string, unknown> = {
+      ...this.marketplaceFilterConditions(industry, skill, software),
+    };
     if (!isAdmin) {
       extraConditions.status = BookkeeperStatus.APPROVED;
     }
 
     const whereCondition = buildWhereConditions(
-      params,
+      plainFilters,
       [
         'firstName',
         'lastName',
-        'email',
-        'phoneNumber',
         'city',
         'state',
-        ...(isAdmin ? ['status'] : []),
+        // Contact fields are redacted for non-admins; searching them would leak them.
+        ...(isAdmin ? ['email', 'phoneNumber', 'status'] : []),
       ],
       extraConditions,
     );
@@ -245,6 +260,53 @@ export class BookkeeperService {
         limit,
       },
     };
+  }
+
+  /**
+   * Marketplace filters that span several schema fields (industry, skill, software).
+   * Values are escaped before use in a regex; non-string inputs are ignored.
+   */
+  private marketplaceFilterConditions(
+    industry: unknown,
+    skill: unknown,
+    software: unknown,
+  ): Record<string, unknown> {
+    const contains = (value: string) => ({
+      $regex: escapeSearch(value.trim()),
+      $options: 'i',
+    });
+    const and: Record<string, unknown>[] = [];
+
+    if (typeof industry === 'string' && industry.trim()) {
+      and.push({ industryExperience: contains(industry) });
+    }
+    if (typeof skill === 'string' && skill.trim()) {
+      and.push({
+        $or: ['skills', 'specializations', 'bookkeepingselect'].map(
+          (field) => ({ [field]: contains(skill) }),
+        ),
+      });
+    }
+    if (typeof software === 'string' && software.trim()) {
+      const fields = SOFTWARE_FIELDS[software.trim().toLowerCase()];
+      if (!fields) {
+        throw new HttpException(
+          `Unknown software filter. Use one of: ${Object.keys(SOFTWARE_FIELDS).join(', ')}`,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      // Same rule as matching: a proficiency value other than none/no/n-a counts.
+      and.push({
+        $or: fields.map((field) => ({
+          [field]: {
+            $exists: true,
+            $nin: [null, '', 'None', 'none', 'No', 'no', 'N/A', 'n/a'],
+          },
+        })),
+      });
+    }
+
+    return and.length ? { $and: and } : {};
   }
 
   // Get Single - সব data একসাথে

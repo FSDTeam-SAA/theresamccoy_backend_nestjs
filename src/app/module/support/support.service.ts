@@ -90,6 +90,31 @@ export class SupportService {
       { $limit: 100 },
     ]);
   }
+  /** Latest 50 messages of one user's thread with sender populated (legacy engagement support API). */
+  async thread(userId: string) {
+    await this.target(userId);
+    return this.messages
+      .find({ userId })
+      .populate('senderId', 'firstName lastName profilePicture role')
+      .sort({ _id: -1 })
+      .limit(50);
+  }
+  /** Latest 50 messages across all threads, for the admin overview. */
+  async recentAll() {
+    return this.messages
+      .find()
+      .populate('userId', 'firstName lastName profilePicture role')
+      .populate('senderId', 'firstName lastName profilePicture role')
+      .sort({ _id: -1 })
+      .limit(50);
+  }
+  /** Most recent message of a user's thread, or across all threads when userId is omitted. */
+  async latest(userId?: string) {
+    return this.messages
+      .findOne(userId ? { userId } : {})
+      .sort({ _id: -1 })
+      .lean();
+  }
   async unread(userId: string) {
     return this.messages.countDocuments({
       userId,

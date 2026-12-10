@@ -26,10 +26,11 @@ export function handleAxiosError(err: AxiosError): {
     };
   }
 
-  const statusCode =
-    err.response.status >= 400 && err.response.status < 600
-      ? err.response.status
-      : 502;
+  // Never echo the upstream status: an upstream 401/403/404 is a failure of a
+  // dependency, not of the caller's request. Passing 401 through would make
+  // frontends treat it as an expired session and sign the user out.
+  // Upstream throttling/unavailability → 503 (retryable); everything else → 502.
+  const statusCode = [429, 503].includes(err.response.status) ? 503 : 502;
 
   const responseData = err.response.data as any;
   const remoteMessage =

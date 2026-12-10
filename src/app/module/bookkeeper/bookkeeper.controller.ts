@@ -192,10 +192,36 @@ export class BookkeeperController {
   @ApiQuery({
     name: 'email',
     required: false,
+    description: 'Admin only',
   })
   @ApiQuery({
     name: 'phoneNumber',
     required: false,
+    description: 'Admin only',
+  })
+  @ApiQuery({
+    name: 'industry',
+    required: false,
+    description: 'Partial match on industry experience, e.g. "Healthcare"',
+  })
+  @ApiQuery({
+    name: 'skill',
+    required: false,
+    description:
+      'Partial match on skills, specializations or core bookkeeping skills',
+  })
+  @ApiQuery({
+    name: 'software',
+    required: false,
+    enum: [
+      'quickbooks',
+      'xero',
+      'freshbooks',
+      'wave',
+      'excel',
+      'bill',
+      'gusto',
+    ],
   })
   @ApiQuery({
     name: 'city',
@@ -233,16 +259,20 @@ export class BookkeeperController {
   @HttpCode(HttpStatus.OK)
   async getAllBookkeepers(@Req() req: Request) {
     const requesterRole = this.extractOptionalRole(req);
+    const isAdmin = requesterRole === 'admin';
     const filters = pick(req.query, [
       'searchTerm',
       'firstName',
       'lastName',
-      'email',
-      'phoneNumber',
       'city',
       'state',
       'zipCode',
-      ...(requesterRole === 'admin' ? ['status'] : []),
+      'industry',
+      'skill',
+      'software',
+      // Private contact fields are redacted for non-admins, so they must not be
+      // filterable either — otherwise callers could probe them by equality match.
+      ...(isAdmin ? ['email', 'phoneNumber', 'status'] : []),
     ]);
     const options = pick(req.query, ['sortBy', 'limit', 'page', 'sortOrder']);
     const result = await this.bookkeeperService.getAllBookkeepers(
