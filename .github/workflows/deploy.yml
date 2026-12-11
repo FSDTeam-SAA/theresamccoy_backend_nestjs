@@ -13,10 +13,18 @@
 # MONGO_URI, CORS_ORIGIN
 # JWT_SECRET, ACCESS_TOKEN_SECRET, REFRESH_TOKEN_SECRET
 # BCRYPT_SALT_ROUNDS
+# RECAPTCHA_SECRET (production-e na thakle app start hobe na)
+# AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_BUCKET_NAME (S3 uploads)
+# INTERNAL_API_KEY (optional, SSR frontend rate-limit bypass)
 #
 # Optional GitHub Variables:
 # DOCKER_IMAGE_NAME, APP_DIR, APP_PORT, CONTAINER_PORT
 # APP_NAME, APP_CONTAINER_NAME
+# AWS_UPLOAD_FOLDER, AWS_PUBLIC_BASE_URL, AWS_MAX_FILE_SIZE_MB, AWS_MAX_FILES
+# TRUST_PROXY (Nginx/ALB-er pichone 1), REFRESH_COOKIE_SAME_SITE
+# REQUIRE_EMAIL_VERIFICATION, RECAPTCHA_MIN_SCORE
+# THROTTLE_GLOBAL_PER_MINUTE, THROTTLE_AUTH_PER_MINUTE
+# AI_SERVICE_URL, AI_SERVICE_TIMEOUT_MS
 # ============================================================
 
 name: CI/CD Docker Deploy
@@ -29,7 +37,7 @@ on:
 
 env:
   # Node version used in GitHub Actions
-  NODE_VERSION: 20
+  NODE_VERSION: 22
 
   # Docker image name. GitHub repo Variables theke override korte parben.
   DOCKER_IMAGE_NAME: ${{ vars.DOCKER_IMAGE_NAME || 'nestjs-boilerplate-mongodb' }}
@@ -174,6 +182,24 @@ jobs:
             STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }}
             STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }}
             STRIPE_PLATFORM_ACCOUNT_ID=${{ secrets.STRIPE_PLATFORM_ACCOUNT_ID }}
+            AWS_REGION=${{ secrets.AWS_REGION || vars.AWS_REGION || 'us-east-1' }}
+            AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}
+            AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}
+            AWS_BUCKET_NAME=${{ secrets.AWS_BUCKET_NAME }}
+            AWS_UPLOAD_FOLDER=${{ vars.AWS_UPLOAD_FOLDER || 'uploads' }}
+            AWS_MAX_FILE_SIZE_MB=${{ vars.AWS_MAX_FILE_SIZE_MB || '50' }}
+            AWS_MAX_FILES=${{ vars.AWS_MAX_FILES || '10' }}
+            AWS_PUBLIC_BASE_URL=${{ vars.AWS_PUBLIC_BASE_URL }}
+            RECAPTCHA_SECRET=${{ secrets.RECAPTCHA_SECRET }}
+            RECAPTCHA_MIN_SCORE=${{ vars.RECAPTCHA_MIN_SCORE || '0.5' }}
+            INTERNAL_API_KEY=${{ secrets.INTERNAL_API_KEY }}
+            TRUST_PROXY=${{ vars.TRUST_PROXY }}
+            REFRESH_COOKIE_SAME_SITE=${{ vars.REFRESH_COOKIE_SAME_SITE || 'lax' }}
+            REQUIRE_EMAIL_VERIFICATION=${{ vars.REQUIRE_EMAIL_VERIFICATION || 'true' }}
+            THROTTLE_GLOBAL_PER_MINUTE=${{ vars.THROTTLE_GLOBAL_PER_MINUTE || '120' }}
+            THROTTLE_AUTH_PER_MINUTE=${{ vars.THROTTLE_AUTH_PER_MINUTE || '10' }}
+            AI_SERVICE_URL=${{ vars.AI_SERVICE_URL || 'https://ai.bookkeepersmarketplace.store' }}
+            AI_SERVICE_TIMEOUT_MS=${{ vars.AI_SERVICE_TIMEOUT_MS || '45000' }}
             GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
             GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
             FRONTEND_URL=${{ secrets.FRONTEND_URL }}
