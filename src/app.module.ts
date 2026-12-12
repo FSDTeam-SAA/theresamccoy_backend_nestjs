@@ -30,6 +30,7 @@ import { MeetingScheduleModule } from './app/module/meeting-schedule/meeting-sch
 import { EngagementModule } from './app/module/engagement/engagement.module';
 import { ReviewModule } from './app/module/review/review.module';
 import { AiModule } from './app/module/ai/ai.module';
+import { DocumentModule } from './app/module/document/document.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { AiModule } from './app/module/ai/ai.module';
     ScheduleModule.forRoot(),
     EventsModule,
     NotificationModule,
+    DocumentModule,
     SupportModule,
     ContentModule,
     UserModule,

@@ -347,6 +347,20 @@ Notifications expire after 180 days.
 
 ---
 
+## 5b. Document vault (bookkeeper, business, admin)
+
+Private file storage; files are never public. All routes need a bearer token.
+
+| Route | Notes |
+|---|---|
+| `POST /documents` | multipart: `file`, `title?`, `category` (`resume\|certificate\|contract\|deliverable\|invoice\|other`), `engagementId?` (caller must be on that engagement). Allowed: PDF, PNG, JPG, CSV, TXT, DOC(X), XLS(X). |
+| `GET /documents` | Own documents; `?engagementId=` for a shared engagement (participants/admin); `?category=`, `page`, `limit` (max 50). Returns `data` + `meta`. |
+| `POST /documents/:id/versions` | multipart `file`; appends a version. |
+| `GET /documents/:id/download` | Streams the latest file, or `?version=N`. Fetch it with the bearer token as a blob. |
+| `DELETE /documents/:id` | Owner or admin; removes all versions. |
+
+Access: owner, admin, or (for engagement documents) either participant. Others get 403.
+
 ## 6. Admin dashboard (:3003)
 
 | Area | Endpoints |

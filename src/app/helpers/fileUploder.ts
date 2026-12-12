@@ -4,7 +4,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
-import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { randomUUID } from 'crypto';
 import { memoryStorage } from 'multer';
@@ -158,4 +162,69 @@ const deleteFromS3 = async (key: string): Promise<void> => {
   }
 };
 
-export const fileUpload = { uploadConfig, uploadToS3, deleteFromS3 };
+/**
+ * Document vault: broader office-file support than public media uploads.
+ * Files are stored under a private prefix and only ever served through the
+ * authenticated download endpoint (never via a public URL).
+ */
+const vaultTypes: Record<string, string[]> = {
+  '.pdf': ['application/pdf'],
+  '.png': ['image/png'],
+  '.jpg': ['image/jpeg'],
+  '.jpeg': ['image/jpeg'],
+  '.csv': ['text/csv', 'application/csv', 'application/vnd.ms-excel'],
+  '.txt': ['text/plain'],
+  '.doc': ['application/msword'],
+  '.docx': [
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ],
+  '.xls': ['application/vnd.ms-excel'],
+  '.xlsx': [
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ],
+};
+
+const vaultUploadConfig: MulterOptions = {
+  storage: memoryStorage(),
+  limits: { fileSize: config.aws.maxFileSizeMb * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (!vaultTypes[extension]?.includes(file.mimetype)) {
+      return callback(
+        new BadRequestException(
+          'Allowed files: PDF, PNG, JPG, CSV, TXT, DOC(X) and XLS(X)',
+        ),
+        false,
+      );
+    }
+    callback(null, true);
+  },
+};
+
+const uploadPrivate = async (
+  file: Express.Multer.File,
+): Promise<{ key: string }> => {
+  const { public_id } = await uploadToS3(file);
+  return { key: public_id };
+};
+
+const getObject = async (key: string) => {
+  assertAwsConfig();
+  try {
+    return await s3Client.send(
+      new GetObjectCommand({ Bucket: config.aws.bucket, Key: key }),
+    );
+  } catch (error) {
+    console.error('S3 download failed', error);
+    throw new ServiceUnavailableException('File is temporarily unavailable');
+  }
+};
+
+export const fileUpload = {
+  uploadConfig,
+  uploadToS3,
+  deleteFromS3,
+  vaultUploadConfig,
+  uploadPrivate,
+  getObject,
+};
