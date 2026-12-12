@@ -16,6 +16,7 @@ import { Businesswoner } from '../businesswoner/entities/businesswoner.entity';
 import { MeetingSchedule } from '../meeting-schedule/entities/meeting-schedule.entity';
 import { Request } from '../request/entities/request.entity';
 import { User } from '../user/entities/user.entity';
+import { CreateMilestoneDto, UpdateMilestoneDto } from './dto/milestone.dto';
 import {
   CreateEngagementDto,
   SignEngagementDto,
@@ -540,5 +541,99 @@ export class EngagementService {
     if (!result) throw new ConflictException('Engagement status changed');
     this.events.emit('engagement.completed', this.fact(result));
     return result;
+  }
+
+  /** Business (or admin) plans milestones; only while the project is running. */
+  async addMilestone(id: string, actor: JwtPayload, dto: CreateMilestoneDto) {
+    const engagement = await this.findOne(id, actor);
+    this.assertCanPlanMilestones(engagement, actor);
+    const result = await this.engagements.findOneAndUpdate(
+      { _id: id, status: 'active' },
+      { $push: { milestones: { ...dto, status: 'pending' } } },
+      { new: true },
+    );
+    if (!result) throw new ConflictException('Engagement status changed');
+    return result;
+  }
+
+  async updateMilestone(
+    id: string,
+    milestoneId: string,
+    actor: JwtPayload,
+    dto: UpdateMilestoneDto,
+  ) {
+    const engagement = await this.findOne(id, actor);
+    if (!Types.ObjectId.isValid(milestoneId))
+      throw new BadRequestException('Invalid milestone ID');
+    if (engagement.status !== 'active')
+      throw new ConflictException('Milestones can only change while active');
+    const milestone = engagement.milestones?.find(
+      (m) => String(m._id) === milestoneId,
+    );
+    if (!milestone) throw new NotFoundException('Milestone not found');
+    const isBookkeeper =
+      actor.role === 'bookkeeper' &&
+      this.extractId(engagement.bookkeeperId) === actor.id;
+    // The bookkeeper reports progress; planning fields belong to the business.
+    if (!isBookkeeper) this.assertCanPlanMilestones(engagement, actor);
+    if (
+      isBookkeeper &&
+      (dto.title !== undefined ||
+        dto.description !== undefined ||
+        dto.dueDate !== undefined)
+    )
+      throw new ForbiddenException(
+        'Only the business owner can edit milestone details',
+      );
+    const set: Record<string, unknown> = {};
+    for (const key of ['title', 'description', 'dueDate'] as const)
+      if (dto[key] !== undefined) set[`milestones.$.${key}`] = dto[key];
+    const unset: Record<string, ''> = {};
+    if (dto.status) {
+      set['milestones.$.status'] = dto.status;
+      if (dto.status === 'done') set['milestones.$.completedAt'] = new Date();
+      else unset['milestones.$.completedAt'] = '';
+    }
+    if (!Object.keys(set).length && !Object.keys(unset).length)
+      throw new BadRequestException('Nothing to update');
+    const result = await this.engagements.findOneAndUpdate(
+      { _id: id, status: 'active', 'milestones._id': milestoneId },
+      {
+        ...(Object.keys(set).length ? { $set: set } : {}),
+        ...(Object.keys(unset).length ? { $unset: unset } : {}),
+      },
+      { new: true },
+    );
+    if (!result) throw new ConflictException('Engagement status changed');
+    return result;
+  }
+
+  async removeMilestone(id: string, milestoneId: string, actor: JwtPayload) {
+    const engagement = await this.findOne(id, actor);
+    this.assertCanPlanMilestones(engagement, actor);
+    if (!Types.ObjectId.isValid(milestoneId))
+      throw new BadRequestException('Invalid milestone ID');
+    const result = await this.engagements.findOneAndUpdate(
+      { _id: id, status: 'active' },
+      { $pull: { milestones: { _id: milestoneId } } },
+      { new: true },
+    );
+    if (!result) throw new ConflictException('Engagement status changed');
+    return result;
+  }
+
+  private assertCanPlanMilestones(
+    engagement: EngagementDocument,
+    actor: JwtPayload,
+  ) {
+    const isBusiness =
+      actor.role === 'business' &&
+      this.extractId(engagement.businessId) === actor.id;
+    if (actor.role !== 'admin' && !isBusiness)
+      throw new ForbiddenException(
+        'Only the business owner can plan milestones',
+      );
+    if (engagement.status !== 'active')
+      throw new ConflictException('Milestones can only change while active');
   }
 }

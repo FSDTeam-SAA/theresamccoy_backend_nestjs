@@ -133,6 +133,32 @@ export class Engagement {
   })
   timeline!: Array<{ title: string; date?: string; completed?: boolean }>;
 
+  /** Project milestones: the business plans them, the bookkeeper updates progress. */
+  @Prop({
+    type: [
+      {
+        title: { type: String, required: true, maxlength: 160 },
+        description: { type: String, maxlength: 1000 },
+        dueDate: { type: Date },
+        status: {
+          type: String,
+          enum: ['pending', 'in_progress', 'done'],
+          default: 'pending',
+        },
+        completedAt: { type: Date },
+      },
+    ],
+    default: [],
+  })
+  milestones!: Array<{
+    _id: Types.ObjectId;
+    title: string;
+    description?: string;
+    dueDate?: Date;
+    status: 'pending' | 'in_progress' | 'done';
+    completedAt?: Date;
+  }>;
+
   @Prop({ type: Types.ObjectId, ref: 'User' })
   declinedBy?: Types.ObjectId;
 

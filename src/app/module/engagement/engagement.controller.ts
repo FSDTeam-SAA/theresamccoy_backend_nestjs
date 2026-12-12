@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -20,6 +21,7 @@ import {
   SendMessageDto,
   SignEngagementDto,
 } from './dto/create-engagement.dto';
+import { CreateMilestoneDto, UpdateMilestoneDto } from './dto/milestone.dto';
 import { EngagementService } from './engagement.service';
 @ApiTags('engagement')
 @ApiBearerAuth('access-token')
@@ -137,6 +139,43 @@ export class EngagementController {
     @Query('before') before?: string,
   ) {
     return this.service.listMessages(id, req.user!, before);
+  }
+
+  @Post(':id/milestones')
+  @UseGuards(AuthGuard('business', 'admin'))
+  @ApiOperation({ summary: 'Add a milestone to an active engagement' })
+  addMilestone(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body() dto: CreateMilestoneDto,
+  ) {
+    return this.service.addMilestone(id, req.user!, dto);
+  }
+
+  @Patch(':id/milestones/:milestoneId')
+  @UseGuards(AuthGuard('business', 'bookkeeper', 'admin'))
+  @ApiOperation({
+    summary:
+      'Business edits a milestone; the bookkeeper may only change its status',
+  })
+  updateMilestone(
+    @Param('id') id: string,
+    @Param('milestoneId') milestoneId: string,
+    @Req() req: Request,
+    @Body() dto: UpdateMilestoneDto,
+  ) {
+    return this.service.updateMilestone(id, milestoneId, req.user!, dto);
+  }
+
+  @Delete(':id/milestones/:milestoneId')
+  @UseGuards(AuthGuard('business', 'admin'))
+  @ApiOperation({ summary: 'Remove a milestone' })
+  removeMilestone(
+    @Param('id') id: string,
+    @Param('milestoneId') milestoneId: string,
+    @Req() req: Request,
+  ) {
+    return this.service.removeMilestone(id, milestoneId, req.user!);
   }
 
   @Patch(':id/complete')

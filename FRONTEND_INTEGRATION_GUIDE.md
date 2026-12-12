@@ -262,6 +262,12 @@ These sections follow proposal steps 01–19. Step 15 (matching) happens on the 
 | Sign | `POST /engagement/:id/sign` | `{ signature: "Full Name", accepted: true }`. Signing out of turn returns 409. *(Planned: DocuSign embedded signing, §6.)* |
 | Decline | `POST /engagement/:id/decline` | `{ reason? }`. Allowed while `contacted` or `bookkeeper_signed`. |
 
+**Milestones (active engagements only).** `engagement.milestones[]` is returned with `GET /engagement/:id`: `{ _id, title, description?, dueDate?, status: pending|in_progress|done, completedAt? }`.
+- `POST /engagement/:id/milestones` `{ title, description?, dueDate? }` — business or admin.
+- `PATCH /engagement/:id/milestones/:milestoneId` — the business may edit any field; the **bookkeeper may only send `status`** (403 otherwise). Marking `done` stamps `completedAt`; reopening clears it.
+- `DELETE /engagement/:id/milestones/:milestoneId` — business or admin.
+- Any change on a non-active engagement returns 409. Deliverables use the document vault (`POST /documents` with `engagementId`, `category=deliverable`); both participants can read them.
+
 **Engagement statuses:**
 - **Flow:** `contacted` (bookkeeper signs) → `bookkeeper_signed` (business signs) → `awaiting_payment` (business pays the 10% fee) → `active` → `completed`
 - **Cancelled:** `cancelled` (after a decline)
