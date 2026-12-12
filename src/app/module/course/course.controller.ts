@@ -526,14 +526,16 @@ export class CourseController {
         file: {
           type: 'string',
           format: 'binary',
-          description: 'Assignment file (PDF, DOCX, XLSX, or image)',
+          description:
+            'Assignment file (PDF, DOC/DOCX, XLS/XLSX, CSV, TXT, PNG or JPG)',
         },
       },
     },
   })
   @ApiBearerAuth('access-token')
   @UseGuards(AuthGuard('bookkeeper'))
-  @UseInterceptors(FileInterceptor('file', fileUpload.uploadConfig))
+  // Vault config: assignments are documents (PDF, Word, Excel, images), not media.
+  @UseInterceptors(FileInterceptor('file', fileUpload.vaultUploadConfig))
   async submitAssignment(
     @Req() req: Request,
     @Param('courseId') courseId: string,

@@ -240,7 +240,7 @@ These sections follow proposal steps 01–19. Step 15 (matching) happens on the 
 | Complete lesson | `POST /course/:courseId/lesson/:lessonId/complete` (lessons must be completed **in order**) |
 | Notes | `GET` / `PUT /course/:courseId/lesson/:lessonId/note` with `{ note }` |
 | Quiz | `POST /course/:courseId/lesson/:lessonId/quiz/submit` with `{ answers: [{ quizId, answer }] }` (pass mark 80%), then `GET /course/:courseId/quiz-attempts/me` |
-| Assignment | `POST /course/:courseId/lesson/:lessonId/assignment` (multipart `file`), then `GET /course/:courseId/submissions/me` |
+| Assignment | `POST /course/:courseId/lesson/:lessonId/assignment` (multipart `file`: PDF, DOC(X), XLS(X), CSV, TXT, PNG or JPG), then `GET /course/:courseId/submissions/me` |
 
 ### 3.6 Certificates (step 10)
 - `GET /certificate` takes `?title=&searchTerm=&page=&limit=`.

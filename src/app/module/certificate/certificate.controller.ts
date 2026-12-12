@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Req,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -21,7 +22,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { fileUpload } from 'src/app/helpers/fileUploder';
 import pick from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
@@ -76,6 +77,48 @@ export class CertificateController {
       meta: result.meta,
       data: result.data,
     };
+  }
+
+  @Get('verify/:certificateID')
+  @ApiOperation({ summary: 'Public: verify a certificate by its ID' })
+  async verify(@Param('certificateID') certificateID: string) {
+    return {
+      message: 'Certificate verification result',
+      data: await this.certificateService.verify(certificateID),
+    };
+  }
+
+  @Get('badges/me')
+  @ApiOperation({ summary: 'My badges (derived from earned certificates)' })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  async myBadges(@Req() req: Request) {
+    return {
+      message: 'Badges retrieved successfully',
+      data: await this.certificateService.myBadges(req.user!.id),
+    };
+  }
+
+  @Get(':id/pdf')
+  @ApiOperation({ summary: 'Download the certificate as a PDF' })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('admin', 'bookkeeper'))
+  async pdf(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param('id') id: string,
+  ) {
+    const { doc, certificateID } = await this.certificateService.renderPdf(
+      id,
+      req.user!,
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="certificate-${certificateID}.pdf"`,
+    );
+    doc.pipe(res);
+    doc.end();
   }
 
   @Get(':id')

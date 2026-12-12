@@ -31,6 +31,7 @@ export const LINKS = {
     messages: (id: string) => `/dashboard/messages/${id}`,
     support: '/dashboard/messages/support',
     reviews: '/dashboard/reviews',
+    certificates: '/dashboard/certificates',
   },
   business: {
     profile: '/dashboard/profile',
@@ -149,6 +150,23 @@ export class WorkflowListener {
             ? 'Your business is approved — view your bookkeeper matches'
             : 'Your business application was not approved',
           link: approved ? LINKS.business.matches : LINKS.business.profile,
+        },
+        { email: true },
+      ),
+    );
+  }
+
+  @OnEvent('certificate.issued', { async: true })
+  onCertificateIssued(e: DomainEventMap['certificate.issued']) {
+    return this.safely('certificate.issued', () =>
+      this.notifications.notify(
+        [e.userId],
+        {
+          type: 'certificate.issued',
+          title: 'You earned a certificate',
+          body: e.courseName,
+          link: LINKS.bookkeeper.certificates,
+          data: { certificateId: e.certificateId },
         },
         { email: true },
       ),

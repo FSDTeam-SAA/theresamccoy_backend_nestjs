@@ -1,5 +1,6 @@
 import { ReviewAssignmentDto } from './dto/review-assignment.dto';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
+import { DomainEvents } from '../../events/domain-events';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -53,6 +54,7 @@ export class CourseService {
     private readonly submissionModel: Model<AssignmentSubmissionDocument>,
     @InjectModel(Certificate.name)
     private readonly certificateModel: Model<CertificateDocument>,
+    private readonly events: DomainEvents,
   ) {}
 
   async createCourse(
@@ -559,7 +561,15 @@ export class CourseService {
       },
       { new: true, upsert: true, runValidators: true },
     );
-    return this.withProgressPercentage(course, progress);
+    const result = this.withProgressPercentage(course, progress);
+    if (result.percentage === 100) {
+      this.events.emit('course.completed', {
+        userId,
+        courseId,
+        courseName: course.name,
+      });
+    }
+    return result;
   }
 
   async getMyProgress(userId: string, courseId: string) {

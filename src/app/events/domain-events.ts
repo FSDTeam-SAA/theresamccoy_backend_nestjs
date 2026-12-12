@@ -72,6 +72,16 @@ export interface DomainEventMap {
     recipientId: string;
     projectTitle?: string;
   };
+  'course.completed': {
+    userId: string;
+    courseId: string;
+    courseName: string;
+  };
+  'certificate.issued': {
+    userId: string;
+    certificateId: string;
+    courseName: string;
+  };
   'support.message_sent': { userId: string; fromAdmin: boolean };
   'review.created': {
     reviewId: string;
