@@ -36,6 +36,7 @@ import { DisputeModule } from './app/module/dispute/dispute.module';
 import { AnalyticsModule } from './app/module/analytics/analytics.module';
 import { BlogModule } from './app/module/blog/blog.module';
 import { NewsletterModule } from './app/module/newsletter/newsletter.module';
+import { ShortlistModule } from './app/module/shortlist/shortlist.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { NewsletterModule } from './app/module/newsletter/newsletter.module';
     AnalyticsModule,
     BlogModule,
     NewsletterModule,
+    ShortlistModule,
     SupportModule,
     ContentModule,
     UserModule,
