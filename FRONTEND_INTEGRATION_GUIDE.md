@@ -242,9 +242,13 @@ These sections follow proposal steps 01–19. Step 15 (matching) happens on the 
 | Quiz | `POST /course/:courseId/lesson/:lessonId/quiz/submit` with `{ answers: [{ quizId, answer }] }` (pass mark 80%), then `GET /course/:courseId/quiz-attempts/me` |
 | Assignment | `POST /course/:courseId/lesson/:lessonId/assignment` (multipart `file`: PDF, DOC(X), XLS(X), CSV, TXT, PNG or JPG), then `GET /course/:courseId/submissions/me` |
 
-### 3.6 Certificates (step 10)
-- `GET /certificate` takes `?title=&searchTerm=&page=&limit=`.
-- `GET /certificate/:id` returns a record whose `certificateUrl` is the PDF.
+### 3.6 Certificates and badges (step 10)
+- A certificate is **issued automatically** when a bookkeeper completes every lesson of a course (`course.completed` event → `certificate.issued` notification + email). IDs look like `TBM-2026-AB12CD34`. Admins can still issue manually (`POST /certificate`).
+- `GET /certificate` takes `?title=&searchTerm=&page=&limit=`. For a bookkeeper, `bookkeeperId` and `courseId` come populated.
+- `GET /certificate/:id` returns one record; `GET /certificate/:id/pdf` streams a PDF rendered on demand (fetch with the bearer token as a blob).
+- `GET /certificate/badges/me` returns derived badges `{ key, name, kind: course|milestone, earnedAt }` (one per certificate, plus 1, 3 and 5 certificate milestones).
+- **Public:** `GET /certificate/verify/:certificateID` (no token) returns `{ valid: false }` or `{ valid: true, certificateID, title, holderName, courseName, instructor, issueDate }`. No contact details are exposed.
+- Certificates for courses finished before auto-issue existed are not back-filled; an admin can issue them.
 
 ### 3.7 Interview → contract → project (steps 16–18)
 | Tab / action | Endpoint | Notes |
