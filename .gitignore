@@ -55,3 +55,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .vercel
 
 config.bat
+
+# Real secrets: never commit. Use .env.example as the template.
+.env
+.env.local

@@ -1,969 +1,283 @@
-> Bookkeeper frontend handoff: [বাংলা screen/API guide](docs/bookkeeper-integration.bn.md), [importable OpenAPI JSON](docs/openapi.json). Regenerate with `npm run docs:openapi`; live Swagger is `/api/docs`.
+# The Bookkeepers Marketplace: API
 
-> Frontend integration and test instructions (বাংলা): [docs/frontend-and-testing.bn.md](docs/frontend-and-testing.bn.md). Current route inventory: [docs/api-reference.md](docs/api-reference.md). Design audit and verification: [docs/backend-audit.md](docs/backend-audit.md). These describe the current contracts; older examples below may predate authorization changes.
+REST API for **The Bookkeepers Marketplace**, a platform that recruits, vets, trains
+and certifies bookkeepers and matches them with businesses. Bookkeepers apply, take a
+scored skills assessment and training, and are approved into a marketplace. Business
+owners apply, get matched, interview, sign a contract, pay a 10% platform fee and then
+work with the bookkeeper through the platform.
 
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+Built with **NestJS 11 + MongoDB (Mongoose)**. It serves four web apps:
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+| App | Folder | Port | Roles |
+| --- | --- | --- | --- |
+| Public website | `theresamccoy-website` | 3000 | anyone |
+| Business-owner dashboard | `theresa-business-owner-dashboard` | 3001 | `business` |
+| Bookkeeper dashboard | `theresamccoy-bookkeeper-dashboard` | 3002 | `bookkeeper` |
+| Admin dashboard | `theresamccoy-admin-dashboard` | 3003 | `admin` |
+| **This API** | `theresamccoy_backend_nestjs` | **5001** | `/api/v1` |
 
-<p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-<p align="center">
-  <a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-  <a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-  <a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-  <a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-  <a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-  <a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-  <a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-  <a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
+> **Start here for frontend work:** [FRONTEND_INTEGRATION_GUIDE.md](./FRONTEND_INTEGRATION_GUIDE.md)
+> (every endpoint, grouped by user journey) and the live Swagger UI at
+> `http://localhost:5001/api/docs`.
 
-## Description
+---
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository customized as a reusable MongoDB backend boilerplate.
+## Quick start
 
-# NestJS Boilerplate MongoDB
+### Requirements
 
-> **Frontend Integration & Figma-to-API Docs:** See **[FRONTEND_INTEGRATION_GUIDE.md](./FRONTEND_INTEGRATION_GUIDE.md)** for the complete page-by-page mapping across all Figma screens (Auth, Bookkeeper Portal, Business Owner Portal, Admin Dashboard, and AI Services).
+- **Node.js 20 or newer** and npm (the Docker image uses Node 20)
+- **MongoDB 8** (local, Atlas, or the Docker one below)
+- Docker Desktop (optional, for the local MongoDB and for container builds)
 
-A clean, reusable NestJS backend boilerplate for building production-ready REST APIs with MongoDB. It includes authentication, role-based authorization, Swagger documentation, global response/error handling, file upload support, email helper, Stripe payment flow, and a ready module structure.
-
-## Tech Stack
-
-| Area      | Technology      |
-| --------- | --------------- |
-| Runtime   | Node.js         |
-| Framework | NestJS 11       |
-| Language  | TypeScript      |
-| Database  | MongoDB         |
-| ODM       | Mongoose        |
-| Auth      | JWT, bcrypt     |
-| Docs      | Swagger         |
-| Upload    | Multer, AWS S3  |
-| Email     | Nodemailer      |
-| Payment   | Stripe          |
-| Testing   | Jest, Supertest |
-
-## Main Features
-
-- JWT register, login, password reset, and change-password flow
-- Access token and refresh token support
-- Role-based guard for `user` and `admin`
-- MongoDB models with Mongoose schemas
-- Global response format with interceptor
-- Global exception filter for validation, MongoDB, JWT, multer, Axios, and syntax errors
-- Pagination, filtering, searching, and sorting helpers
-- Swagger API documentation
-- Optional AWS S3 file upload
-- Optional email sending helper
-- Optional Stripe payment intent and webhook flow
-- Unit and e2e smoke tests
-
-## Project Structure
-
-```txt
-src
-|-- app.controller.ts
-|-- app.module.ts
-|-- app.service.ts
-|-- main.ts
-`-- app
-    |-- config
-    |-- errors
-    |-- helpers
-    |-- middlewares
-    |-- module
-    |   |-- auth
-    |   |-- contact
-    |   |-- dashboard
-    |   |-- payment
-    |   |-- subscribe
-    |   |-- user
-    |   `-- webhook
-    `-- utils
-```
-
-## Requirements
-
-- Node.js 20 or newer recommended
-- npm
-- MongoDB local server or MongoDB Atlas URI
-
-## Project Setup
+### Install and run
 
 ```bash
-npm install
+# 1. Safety check, before installing anything (see "Security" below)
+node scripts/check-hidden-payloads.cjs
+
+# 2. Install
+npm ci
+
+# 3. Configure
+cp .env.example .env           # then set the secrets (see "Environment variables")
+
+# 4. Start a local MongoDB (skip if you have your own)
+docker compose -f docker-compose.local.yml up -d
+
+# 5. Run the API with auto-reload
+npm run start:dev              # http://localhost:5001  ·  Swagger: /api/docs
+
+# 6. Create the first admin account (needed for the admin dashboard)
+#    Set ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (12+ chars) in .env first
+npm run admin:create
 ```
 
-Create your environment file:
+`.env.example` is set up for local development: port `5001`, the four frontend origins
+in `CORS_ORIGIN`, and a local MongoDB. Replace the two `*_TOKEN_SECRET` placeholders with
+long random values (`openssl rand -hex 32`).
+
+Without SMTP configured, in `development` the **email verification and password-reset
+codes are printed in the server log** instead of being emailed.
+
+### Other run modes
 
 ```bash
-cp .env.example .env
+npm run build && npm run start:prod   # compiled build (node dist/main.js)
+npm run start:debug                   # watch mode with the Node inspector
 ```
 
-On Windows PowerShell, use:
+---
 
-```powershell
-Copy-Item .env.example .env
-```
+## Environment variables
 
-Update `.env` with your own values. For local MongoDB, this default URI works if MongoDB is running locally:
+Copy `.env.example` to `.env`. **Never commit `.env`.**
 
-```env
-MONGO_URI=mongodb://127.0.0.1:27017/nestjs_boilerplate
-```
+| Group | Variables | Notes |
+| --- | --- | --- |
+| Core | `NODE_ENV`, `PORT` (5001), `APP_NAME`, `MONGO_URI`, `CORS_ORIGIN` | `CORS_ORIGIN` is a comma-separated list of the frontend origins |
+| Auth | `ACCESS_TOKEN_SECRET`, `ACCESS_TOKEN_EXPIRES` (`1h`), `REFRESH_TOKEN_SECRET`, `REFRESH_TOKEN_EXPIRES` (`7d`), `REFRESH_COOKIE_SAME_SITE` (`lax`), `BCRYPT_SALT_ROUNDS` | Use `none` for the cookie only when the API and frontends are on different registrable domains |
+| Email | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_ADDRESS`, `EMAIL_PASS`, `EMAIL_FROM`, `EMAIL_SENDER_NAME` | Verification codes, password reset, notification emails |
+| Uploads (S3) | `AWS_REGION`, `AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_PUBLIC_BASE_URL`, `AWS_UPLOAD_FOLDER`, `AWS_MAX_FILE_SIZE_MB`, `AWS_MAX_FILES` | Optional to start; upload routes (resume, photos, certificates) return "AWS S3 is not configured" until set |
+| Payments | `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Optional to start; payment routes return 503 until set |
+| Anti-abuse | `RECAPTCHA_SECRET`, `RECAPTCHA_MIN_SCORE` (0.5), `THROTTLE_GLOBAL_PER_MINUTE` (120), `THROTTLE_AUTH_PER_MINUTE` (10), `INTERNAL_API_KEY`, `TRUST_PROXY` | reCAPTCHA is skipped when the secret is unset (local only) |
+| Behaviour | `REQUIRE_EMAIL_VERIFICATION` (`true`) | Set `false` only for demos |
+| AI service | `AI_SERVICE_URL`, `AI_SERVICE_TIMEOUT_MS` (45000) | See "AI integration" |
+| Bootstrap | `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` | Used only by `npm run admin:create` |
 
-## Compile And Run The Project
+**In production** the API refuses to start unless: both token secrets are unique,
+at least 32 characters and different from each other; `MONGO_URI` is set;
+`CORS_ORIGIN` lists explicit origins (no `*`); and `RECAPTCHA_SECRET` is set.
+
+---
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run start:dev` | Run with auto-reload |
+| `npm run build` | Compile to `dist/` |
+| `npm run start:prod` | Run the compiled build |
+| `npm run lint` | ESLint (auto-fixes) |
+| `npm run format` | Prettier |
+| `npm test` | Unit tests (Jest) |
+| `npm run test:e2e` | HTTP-level tests with mocked persistence |
+| `npm run test:integration` | Workflow tests against an in-memory MongoDB |
+| `npm run check` | Build, then unit and e2e tests |
+| `npm run admin:create` | Create the first admin from `ADMIN_BOOTSTRAP_*` |
+| `npm run docs:openapi` | Regenerate `docs/openapi.json` |
+| `npm run docs:api` | Regenerate `docs/api-reference.md`, `docs/api-routes.json` and the Postman collection |
+| `npm run security:payloads` | Scan for hidden/obfuscated code (see "Security") |
+
+### Testing
 
 ```bash
-# development
-npm run start
-
-# watch mode
-npm run start:dev
-
-# production mode
-npm run build
-npm run start:prod
+npm test                    # unit
+npm run test:e2e            # HTTP layer, persistence mocked
+npm run test:integration    # real workflows on mongodb-memory-server
 ```
 
-Open:
+`test:integration` downloads a MongoDB binary the first time it runs (needs network
+access), then runs the full registration → application → engagement → payment
+workflows against an isolated in-memory database. It does not touch your local data.
 
-```txt
-API:     http://localhost:5000/api/v1
-Swagger: http://localhost:5000/api/docs
-Health:  http://localhost:5000
+---
+
+## What it does
+
+### Modules (`src/app/module/*`)
+
+| Module | Purpose |
+| --- | --- |
+| `auth` | Register, email verification, login, refresh, forgot/reset/change password |
+| `user` | Account profile (name, phone, photo) and admin user management |
+| `bookkeeper` | 5-step application, profile, marketplace listing, admin vetting, AI CV |
+| `businesswoner` | Business intake form and admin approval *(sic: the module name is spelled this way throughout)* |
+| `application` | Assessment forms, submissions, AI scoring, admin form builder and review |
+| `course`, `certificate` | Training: courses, modules, lessons, quizzes, assignments, progress, certificates |
+| `match-bookkeepers` | Rule-based matching of bookkeepers to an approved business |
+| `request`, `meeting-schedule` | Interview request → admin schedules the meeting |
+| `engagement` | Contract, signing, 10% platform-fee payment, messaging, completion |
+| `review` | Ratings after a completed engagement |
+| `support` | Platform support chat between users and admins |
+| `notification` | In-app notifications, workflow listener, scheduled reminders |
+| `payment`, `subscribe`, `webhook` | Subscription plans and the Stripe webhook |
+| `dashboard`, `contact`, `content` | Role dashboards, contact form, editable website page content (CMS) |
+| `ai` | Client for the external AI service |
+
+Shared pieces: `src/app/events` (typed domain events), `src/app/throttle` (rate limiting),
+`src/app/middlewares` (auth guard, reCAPTCHA guard, global error filter),
+`src/app/helpers` (S3 uploads, mailer, pagination).
+
+### The marketplace workflow
+
+```
+bookkeeper:  register → verify email → apply (5 steps) → skills assessment (AI-scored)
+             → training → admin approval → listed in the marketplace
+business:    register → verify email → intake form → admin approval → matches
+together:    interview request → bookkeeper accepts → admin schedules meeting
+             → admin creates the contract (engagement)
+             → bookkeeper signs → business signs → business pays the 10% fee
+             → active (messaging and contact details unlock) → completed → reviews
 ```
 
-## Environment Variables
+Engagement status: `contacted → bookkeeper_signed → awaiting_payment → active → completed`
+(or `cancelled`). Only a verified Stripe payment (webhook) activates an engagement.
+See [docs/engagement-workflow.md](docs/engagement-workflow.md).
 
-Core app config:
+Every step above emits a **domain event**. A listener turns events into in-app
+notifications (and emails when someone must act), and an hourly job sends reminders for
+upcoming interviews, unsigned contracts and unpaid fees, each at most once.
 
-| Variable      | Required | Example                         | Purpose                                      |
-| ------------- | -------- | ------------------------------- | -------------------------------------------- |
-| `NODE_ENV`    | Yes      | `development`                   | Runtime environment                          |
-| `PORT`        | Yes      | `5000`                          | Server port                                  |
-| `APP_NAME`    | Yes      | `My API`                        | App name used in Swagger and health response |
-| `MONGO_URI`   | Yes      | `mongodb://127.0.0.1:27017/app` | MongoDB connection string                    |
-| `CORS_ORIGIN` | Yes      | `http://localhost:3000`         | Frontend origin allowed by CORS              |
+### Conventions every client should know
 
-Auth config:
+- **Response envelope:** `{ statusCode, success, message, meta?, data }`; errors add
+  `errorSources[]` and, for a few cases, a stable `code` (`EMAIL_NOT_VERIFIED`,
+  `RECAPTCHA_FAILED`, `RECAPTCHA_UNAVAILABLE`).
+- **Auth:** `Authorization: Bearer <accessToken>`; the refresh token is an httpOnly
+  cookie used by `POST /auth/refresh`. Roles: `bookkeeper`, `business`, `admin`.
+- **Contact privacy:** emails, phones and addresses are stripped from responses unless
+  the caller is an admin, owns the record, or a paid engagement unlocked them.
+- **Rate limits:** per user (or IP) on every route; stricter per-email limits on
+  login/OTP routes. Trusted frontend servers can send `x-internal-key`.
+- **reCAPTCHA v3** on register, contact, business intake and application submit, via the
+  `x-recaptcha-token` header.
+- **Validation:** unknown fields are silently dropped, so use the exact DTO names (some
+  are historically misspelled, e.g. `resentEmployer`, `quiceBooksOnline`; the guide lists them).
+- **Lists** accept `page`, `limit`, `sortBy`, `sortOrder`, `searchTerm`.
 
-| Variable                | Required | Purpose                  |
-| ----------------------- | -------- | ------------------------ |
-| `BCRYPT_SALT_ROUNDS`    | Yes      | Password hashing rounds  |
-| `ACCESS_TOKEN_SECRET`   | Yes      | JWT access token secret  |
-| `ACCESS_TOKEN_EXPIRES`  | Yes      | Access token expiry      |
-| `REFRESH_TOKEN_SECRET`  | Yes      | JWT refresh token secret |
-| `REFRESH_TOKEN_EXPIRES` | Yes      | Refresh token expiry     |
+### AI integration
 
-Optional services:
+AI features live in a **separate AI service**; this API only calls it
+(`src/app/module/ai`), over HTTP at `AI_SERVICE_URL`:
 
-| Service | Required Variables                                                                                         |
-| ------- | ---------------------------------------------------------------------------------------------------------- |
-| AWS S3  | `AWS_REGION`, `AWS_BUCKET_NAME`; optional static credentials: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
-| Email   | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_ADDRESS`, `EMAIL_PASS`, `EMAIL_FROM`, `EMAIL_SENDER_NAME`               |
-| Stripe  | `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                                     |
+| Feature | Endpoint on the AI service |
+| --- | --- |
+| Assessment scoring (on submit, and admin "re-run") | `POST /api/v1/assessment/evaluate` |
+| CV generation | `POST /api/v1/cv/generate` |
+| CV refinement | `POST /api/v1/cv/refine` |
 
-S3, email, and Stripe are optional at app startup. Upload endpoints return a clear configuration error until S3 is configured. In AWS production environments, prefer an IAM task/instance role instead of static access keys. Optional upload settings are `AWS_UPLOAD_FOLDER`, `AWS_PUBLIC_BASE_URL`, `AWS_MAX_FILE_SIZE_MB`, and `AWS_MAX_FILES`.
+Calls take up to ~45 s. An upstream failure is returned as **502/503**, never as 401/404,
+so clients don't mistake it for an expired session.
 
-## Available Scripts
+---
 
-| Command               | Description                   |
-| --------------------- | ----------------------------- |
-| `npm run start`       | Start NestJS app              |
-| `npm run start:dev`   | Start app in watch mode       |
-| `npm run start:debug` | Start app in debug watch mode |
-| `npm run build`       | Build project into `dist`     |
-| `npm run start:prod`  | Run production build          |
-| `npm run lint`        | Run ESLint and auto-fix       |
-| `npm run format`      | Format source and test files  |
-| `npm test`            | Run unit tests                |
-| `npm run test:e2e`    | Run e2e tests                 |
-| `npm run test:cov`    | Run tests with coverage       |
+## Documentation
 
-## Run Tests
+| Document | Contents |
+| --- | --- |
+| [FRONTEND_INTEGRATION_GUIDE.md](FRONTEND_INTEGRATION_GUIDE.md) | Every endpoint by user journey, with payloads and gotchas |
+| `/api/docs` (Swagger UI), `/api/docs-json` | Live, interactive reference |
+| [docs/api-reference.md](docs/api-reference.md), [docs/api-routes.json](docs/api-routes.json) | Generated route inventory |
+| [docs/openapi.json](docs/openapi.json), [docs/backend.postman_collection.json](docs/backend.postman_collection.json) | Import into Postman/Insomnia |
+| [docs/engagement-workflow.md](docs/engagement-workflow.md) | Request → meeting → contract → payment |
+| [docs/backend-audit.md](docs/backend-audit.md) | Design audit and what is verified |
+| [docs/deployment.md](docs/deployment.md) | Docker, VPS and GitHub Actions deployment |
+
+Regenerate the generated docs after changing routes: `npm run docs:openapi && npm run docs:api`.
+
+---
+
+## Stripe (local testing)
 
 ```bash
-# unit tests
-npm run test
-
-# e2e tests
-npm run test:e2e
-
-# test coverage
-npm run test:cov
+# In .env: STRIPE_SECRET_KEY=sk_test_...   STRIPE_WEBHOOK_SECRET=whsec_...
+stripe listen --forward-to localhost:5001/api/v1/webhook
 ```
 
-## API Overview
+Paying an engagement's fee returns a `clientSecret` for Stripe Elements; the webhook
+(`POST /api/v1/webhook`, signature-verified) is what activates the engagement.
 
-All module routes use this prefix:
+---
 
-```txt
-/api/v1
+## Security
+
+- **Hidden-payload guard.** Obfuscated code was injected into this repository twice
+  (an `init` file run by the npm scripts, and a line hidden in `eslint.config.mjs`).
+  `npm run security:payloads` (`scripts/check-hidden-payloads.cjs`) flags over-long
+  lines, code hidden after long whitespace runs, unexpected `node <file>` in npm
+  scripts, and auto-run editor tasks. **Run it before `npm ci` on a new machine or
+  after merging someone else's branch**; CI runs it first.
+- **Never commit `.env`** or any real secret. Rotate secrets if they were ever committed.
+- Passwords are hashed with bcrypt; OTP codes are stored hashed, single-use and
+  attempt-limited; a password change or reset invalidates all existing tokens.
+
+---
+
+## Project structure
+
+```
+src/
+├── main.ts                    # bootstrap: CORS, cookies, validation, Swagger, trust proxy
+├── app.module.ts
+└── app/
+    ├── config/                # env parsing + production start-up checks
+    ├── events/                # typed domain events
+    ├── throttle/              # rate-limit configuration
+    ├── middlewares/           # auth guard, reCAPTCHA guard, global exception filter
+    ├── helpers/               # S3 upload, mailer, pagination, query helpers
+    ├── errors/, utils/        # error mappers, response interceptor, contact redaction
+    └── module/<feature>/      # controller · service · entity · dto · module
+test/                          # e2e and integration specs
+scripts/                       # admin bootstrap, docs generators, payload guard
+docs/                          # API reference, OpenAPI, workflow, deployment
 ```
 
-Important routes:
+---
 
-| Module    | Method   | Endpoint                       | Access     |
-| --------- | -------- | ------------------------------ | ---------- |
-| Health    | `GET`    | `/`                            | Public     |
-| Auth      | `POST`   | `/api/v1/auth/register`        | Public     |
-| Auth      | `POST`   | `/api/v1/auth/login`           | Public     |
-| Auth      | `POST`   | `/api/v1/auth/forgot-password` | Public     |
-| Auth      | `POST`   | `/api/v1/auth/verify`          | Public     |
-| Auth      | `POST`   | `/api/v1/auth/reset-password`  | Public     |
-| Auth      | `POST`   | `/api/v1/auth/change-password` | User/Admin |
-| User      | `POST`   | `/api/v1/user`                 | Admin      |
-| User      | `GET`    | `/api/v1/user`                 | Admin      |
-| User      | `GET`    | `/api/v1/user/profile`         | User/Admin |
-| User      | `PUT`    | `/api/v1/user/profile`         | User/Admin |
-| User      | `GET`    | `/api/v1/user/:id`             | Admin      |
-| User      | `PUT`    | `/api/v1/user/:id`             | Admin      |
-| User      | `DELETE` | `/api/v1/user/:id`             | Admin      |
-| Contact   | `POST`   | `/api/v1/contact`              | Public     |
-| Contact   | `GET`    | `/api/v1/contact`              | Admin      |
-| Contact   | `GET`    | `/api/v1/contact/:id`          | Public     |
-| Contact   | `PUT`    | `/api/v1/contact/:id`          | Admin      |
-| Contact   | `DELETE` | `/api/v1/contact/:id`          | Admin      |
-| Subscribe | `POST`   | `/api/v1/subscribe`            | Admin      |
-| Subscribe | `GET`    | `/api/v1/subscribe`            | Public     |
-| Subscribe | `GET`    | `/api/v1/subscribe/:id`        | Public     |
-| Subscribe | `PATCH`  | `/api/v1/subscribe/:id`        | Admin      |
-| Subscribe | `DELETE` | `/api/v1/subscribe/:id`        | Admin      |
-| Payment   | `POST`   | `/api/v1/payment/:subscribeId` | User       |
-| Payment   | `GET`    | `/api/v1/payment`              | Admin      |
-| Payment   | `GET`    | `/api/v1/payment/:id`          | Public     |
-| Dashboard | `GET`    | `/api/v1/dashboard/overview`   | Admin      |
-| Dashboard | `GET`    | `/api/v1/dashboard/chart`      | Admin      |
-| Webhook   | `POST`   | `/api/v1/webhook`              | Stripe     |
+## Docker and deployment
 
-For exact request bodies, open Swagger:
-
-```txt
-http://localhost:5000/api/docs
-```
-
-## Authentication Flow
-
-Register a user:
-
-```http
-POST /api/v1/auth/register
-```
-
-Login:
-
-```http
-POST /api/v1/auth/login
-```
-
-The login response returns an `accessToken`. Use it in protected routes:
-
-```http
-Authorization: Bearer YOUR_ACCESS_TOKEN
-```
-
-Swagger also supports bearer token authorization. Click `Authorize`, paste your token, and test protected endpoints from the browser.
-
-## Common Development Workflow
-
-1. Create or update a module inside `src/app/module`.
-2. Add DTO validation with `class-validator`.
-3. Add schema/entity with Mongoose decorators.
-4. Register the schema in the module with `MongooseModule.forFeature`.
-5. Add service logic.
-6. Add controller endpoints.
-7. Protect routes with `AuthGuard('admin')`, `AuthGuard('user')`, or both.
-8. Check Swagger docs.
-9. Run build, lint, and tests.
-
-```bash
-npm run build
-npm run lint
-npm test
-npm run test:e2e
-```
-
-## Response Format
-
-Successful API responses are normalized:
-
-```json
-{
-  "statusCode": 200,
-  "success": true,
-  "message": "Request successfully completed",
-  "meta": null,
-  "data": {}
-}
-```
-
-Error responses are normalized:
-
-```json
-{
-  "success": false,
-  "statusCode": 400,
-  "message": "Validation failed",
-  "errorSources": [
-    {
-      "path": "email",
-      "message": "Valid email is required"
-    }
-  ],
-  "stack": null
-}
-```
-
-In development, `stack` is included for easier debugging.
-
-## Pagination, Search, Filter, Sort
-
-List endpoints commonly support:
-
-| Query        | Example     | Purpose                              |
-| ------------ | ----------- | ------------------------------------ |
-| `page`       | `1`         | Page number                          |
-| `limit`      | `10`        | Items per page                       |
-| `sortBy`     | `createdAt` | Field to sort                        |
-| `sortOrder`  | `desc`      | `asc` or `desc`                      |
-| `searchTerm` | `john`      | Text search across configured fields |
-
-Example:
-
-```txt
-GET /api/v1/user?page=1&limit=10&sortBy=createdAt&sortOrder=desc&searchTerm=john
-```
-
-## Stripe Webhook Setup
-
-Set these values in `.env`:
-
-```env
-STRIPE_SECRET_KEY=sk_test_xxx
-STRIPE_WEBHOOK_SECRET=whsec_xxx
-```
-
-Webhook endpoint:
-
-```txt
-POST /api/v1/webhook
-```
-
-For local testing with Stripe CLI:
-
-```bash
-stripe listen --forward-to localhost:5000/api/v1/webhook
-```
-
-Copy the generated webhook secret into `STRIPE_WEBHOOK_SECRET`.
-
-## Production Docker And Deployment Guide
-
-This boilerplate is ready for two deployment styles:
-
-1. Manual Docker deployment from your machine to Docker Hub and VPS.
-2. Automatic CI/CD deployment with GitHub Actions, Docker Hub, and VPS.
-
-The deployment files are:
-
-| File                           | Purpose                                                     |
-| ------------------------------ | ----------------------------------------------------------- |
-| `Dockerfile`                   | Builds the production NestJS image                          |
-| `.dockerignore`                | Keeps Docker build context small and secure                 |
-| `docker-compose.yml`           | Runs the API container locally or on a server               |
-| `.github/workflows/deploy.yml` | CI/CD pipeline for build, test, Docker push, and VPS deploy |
-| `.env.example`                 | Example env values for local, Docker, and production        |
-
-## Dockerfile Explanation
-
-The `Dockerfile` uses a production-friendly multi-stage build:
-
-| Stage             | What It Does                                  |
-| ----------------- | --------------------------------------------- |
-| `base`            | Sets Node.js 20 Alpine and app work directory |
-| `deps`            | Installs all dependencies with `npm ci`       |
-| `builder`         | Builds TypeScript into `dist`                 |
-| `production-deps` | Installs only production dependencies         |
-| `production`      | Runs the final app as a non-root user         |
-
-Production benefits:
-
-- Smaller final image
-- Only compiled `dist` and production `node_modules` are copied
-- Runs as `nestjs` user instead of root
-- Built-in Docker healthcheck
-- Uses `node dist/main.js` for production runtime
-
-## Local Docker Run
-
-Copy env first:
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Run API only, using your existing MongoDB or MongoDB Atlas:
-
-```bash
-docker compose up -d --build app
-```
-
-Run API with local MongoDB container:
-
-```bash
-docker compose --profile local up -d --build
-```
-
-If you use the compose MongoDB service, set this in `.env`:
-
-```env
-MONGO_URI=mongodb://mongo:27017/nestjs_boilerplate
-```
-
-Useful Docker commands:
-
-```bash
-# check containers
-docker compose ps
-
-# see API logs
-docker compose logs -f app
-
-# stop app
-docker compose down
-
-# stop app and remove local MongoDB volume
-docker compose --profile local down -v
-```
-
-## Docker Hub Manual Build And Push
-
-Use this when you want to build and push manually before setting up CI/CD.
-
-1. Login to Docker Hub:
-
-```bash
-docker login
-```
-
-2. Build image:
-
-```bash
-docker build -t your-dockerhub-username/nestjs-boilerplate-mongodb:latest .
-```
-
-3. Push image:
-
-```bash
-docker push your-dockerhub-username/nestjs-boilerplate-mongodb:latest
-```
-
-4. Optional version tag:
-
-```bash
-docker tag your-dockerhub-username/nestjs-boilerplate-mongodb:latest your-dockerhub-username/nestjs-boilerplate-mongodb:v1
-docker push your-dockerhub-username/nestjs-boilerplate-mongodb:v1
-```
-
-## VPS Requirements
-
-Your VPS needs:
-
-- Ubuntu server recommended
-- Docker installed
-- Docker Compose plugin installed
-- A deployment user with Docker permission
-- Port `5000` open, or your custom `APP_PORT`
-- MongoDB Atlas URI or another production MongoDB URI
-
-Install Docker on Ubuntu VPS:
-
-```bash
-sudo apt update
-sudo apt install -y ca-certificates curl gnupg
-sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-sudo chmod a+r /etc/apt/keyrings/docker.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt update
-sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-```
-
-Allow your deploy user to run Docker:
-
-```bash
-sudo usermod -aG docker $USER
-newgrp docker
-docker version
-docker compose version
-```
-
-Open firewall port if UFW is enabled:
-
-```bash
-sudo ufw allow 5000/tcp
-sudo ufw status
-```
-
-## Manual VPS Docker Deploy
-
-Use this if you do not want GitHub Actions yet.
-
-1. SSH into VPS:
-
-```bash
-ssh your-user@your-server-ip
-```
-
-2. Create app folder:
-
-```bash
-sudo mkdir -p /opt/nestjs-boilerplate-mongodb
-sudo chown -R $USER:$USER /opt/nestjs-boilerplate-mongodb
-cd /opt/nestjs-boilerplate-mongodb
-```
-
-3. Create production `.env`:
-
-```bash
-nano .env
-```
-
-Minimum production `.env`:
-
-```env
-NODE_ENV=production
-PORT=5000
-APP_NAME=Your App Name
-CORS_ORIGIN=https://your-frontend-domain.com
-MONGO_URI=mongodb+srv://username:password@cluster/database
-JWT_SECRET=strong-random-secret
-JWT_EXPIRE=1h
-BCRYPT_SALT_ROUNDS=10
-ACCESS_TOKEN_SECRET=strong-random-access-secret
-ACCESS_TOKEN_EXPIRES=7d
-REFRESH_TOKEN_SECRET=strong-random-refresh-secret
-REFRESH_TOKEN_EXPIRES=90d
-DOCKER_IMAGE=your-dockerhub-username/nestjs-boilerplate-mongodb:latest
-APP_PORT=5000
-APP_CONTAINER_NAME=nestjs_boilerplate_api
-```
-
-4. Create `docker-compose.yml` on VPS:
-
-```bash
-nano docker-compose.yml
-```
-
-Paste this:
-
-```yaml
-services:
-  app:
-    image: ${DOCKER_IMAGE}
-    container_name: ${APP_CONTAINER_NAME:-nestjs_boilerplate_api}
-    restart: unless-stopped
-    env_file:
-      - .env
-    ports:
-      - '${APP_PORT:-5000}:${PORT:-5000}'
-    networks:
-      - backend_network
-    healthcheck:
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "fetch('http://127.0.0.1:' + (process.env.PORT || 5000)).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
-        ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
-
-networks:
-  backend_network:
-    driver: bridge
-```
-
-5. Pull and run:
-
-```bash
-docker compose pull
-docker compose up -d
-docker compose ps
-docker compose logs -f app
-```
-
-6. Test API:
-
-```bash
-curl http://your-server-ip:5000
-```
-
-## GitHub Actions CI/CD Deploy
-
-The workflow file is:
-
-```txt
-.github/workflows/deploy.yml
-```
-
-It runs when you push to `main`, and you can also run it manually from GitHub Actions.
-
-CI/CD flow:
-
-1. Checkout code
-2. Install dependencies
-3. Run `npm run build`
-4. Run `npm run lint`
-5. Run `npm test`
-6. Run `npm run test:e2e`
-7. Build Docker image
-8. Push image to Docker Hub with `latest` and commit SHA tags
-9. SSH into VPS
-10. Write production `.env`
-11. Write production `docker-compose.yml`
-12. Pull latest image
-13. Restart container
-14. Show container status
-
-## GitHub Repository Secrets
-
-Go to:
-
-```txt
-GitHub repository -> Settings -> Secrets and variables -> Actions -> Secrets
-```
-
-Add these required secrets:
-
-| Secret                  | Example                     | Purpose                             |
-| ----------------------- | --------------------------- | ----------------------------------- |
-| `DOCKER_USERNAME`       | `saurav11sarkar`            | Docker Hub username                 |
-| `DOCKER_PASSWORD`       | `dckr_pat_xxx`              | Docker Hub access token or password |
-| `SERVER_HOST`           | `123.123.123.123`           | VPS IP or domain                    |
-| `SERVER_USER`           | `root` or `deploy`          | VPS SSH user                        |
-| `SERVER_SSH_KEY`        | private key content         | SSH private key                     |
-| `SERVER_PORT`           | `22`                        | SSH port                            |
-| `MONGO_URI`             | `mongodb+srv://...`         | Production MongoDB URI              |
-| `CORS_ORIGIN`           | `https://your-frontend.com` | Allowed frontend origin             |
-| `JWT_SECRET`            | strong random string        | JWT secret                          |
-| `JWT_EXPIRE`            | `1h`                        | JWT expiry                          |
-| `BCRYPT_SALT_ROUNDS`    | `10`                        | Password hash rounds                |
-| `ACCESS_TOKEN_SECRET`   | strong random string        | Access token secret                 |
-| `ACCESS_TOKEN_EXPIRES`  | `7d`                        | Access token expiry                 |
-| `REFRESH_TOKEN_SECRET`  | strong random string        | Refresh token secret                |
-| `REFRESH_TOKEN_EXPIRES` | `90d`                       | Refresh token expiry                |
-
-Optional service secrets:
-
-| Secret                       | When Needed                 |
-| ---------------------------- | --------------------------- |
-| `AWS_REGION`                 | File upload                 |
-| `AWS_BUCKET_NAME`            | File upload                 |
-| `AWS_ACCESS_KEY_ID`          | File upload outside an IAM role |
-| `AWS_SECRET_ACCESS_KEY`      | File upload outside an IAM role |
-| `EMAIL_HOST`                 | Email/OTP                   |
-| `EMAIL_PORT`                 | Email/OTP                   |
-| `EMAIL_ADDRESS`              | Email/OTP                   |
-| `EMAIL_PASS`                 | Email/OTP                   |
-| `EMAIL_FROM`                 | Email/OTP                   |
-| `EMAIL_TO`                   | Admin email routing         |
-| `ADMIN_EMAIL`                | Admin email routing         |
-| `STRIPE_PUBLISHABLE_KEY`     | Stripe payments             |
-| `STRIPE_SECRET_KEY`          | Stripe payments             |
-| `STRIPE_WEBHOOK_SECRET`      | Stripe webhook              |
-| `STRIPE_PLATFORM_ACCOUNT_ID` | Stripe Connect/platform use |
-| `GOOGLE_CLIENT_ID`           | Google OAuth                |
-| `GOOGLE_CLIENT_SECRET`       | Google OAuth                |
-| `FRONTEND_URL`               | Frontend redirect/config    |
-| `BACKEND_URL`                | Backend public URL          |
-
-## GitHub Repository Variables
-
-Go to:
-
-```txt
-GitHub repository -> Settings -> Secrets and variables -> Actions -> Variables
-```
-
-Recommended variables:
-
-| Variable             | Example                   | Purpose                     |
-| -------------------- | ------------------------- | --------------------------- |
-| `DOCKER_IMAGE_NAME`  | `my-project-backend`      | Docker Hub image repo name  |
-| `APP_DIR`            | `/opt/my-project-backend` | VPS deployment folder       |
-| `APP_PORT`           | `5000`                    | Public VPS port             |
-| `CONTAINER_PORT`     | `5000`                    | Internal NestJS port        |
-| `APP_NAME`           | `My Project API`          | Swagger/health display name |
-| `APP_CONTAINER_NAME` | `my_project_api`          | Docker container name       |
-| `AWS_UPLOAD_FOLDER`  | `uploads`                 | S3 object-key prefix        |
-| `EMAIL_SENDER_NAME`  | `My Project`              | Email sender display name   |
-
-## SSH Key Setup For CI/CD
-
-On your local machine:
-
-```bash
-ssh-keygen -t ed25519 -C "github-actions-deploy" -f github-actions-deploy
-```
-
-This creates:
-
-```txt
-github-actions-deploy
-github-actions-deploy.pub
-```
-
-Add public key to VPS:
-
-```bash
-ssh-copy-id -i github-actions-deploy.pub your-user@your-server-ip
-```
-
-Or manually append `github-actions-deploy.pub` content into:
-
-```txt
-~/.ssh/authorized_keys
-```
-
-Add private key content to GitHub secret:
-
-```txt
-SERVER_SSH_KEY
-```
-
-Test SSH:
-
-```bash
-ssh -i github-actions-deploy your-user@your-server-ip
-```
-
-## Docker Hub Setup
-
-1. Create Docker Hub account.
-2. Create repository, for example `my-project-backend`.
-3. Create Docker Hub access token:
-
-```txt
-Docker Hub -> Account Settings -> Personal access tokens -> Generate new token
-```
-
-4. Add these GitHub secrets:
-
-```txt
-DOCKER_USERNAME=your-dockerhub-username
-DOCKER_PASSWORD=your-dockerhub-access-token
-```
-
-5. Add GitHub variable:
-
-```txt
-DOCKER_IMAGE_NAME=my-project-backend
-```
-
-The final image will be:
-
-```txt
-your-dockerhub-username/my-project-backend:latest
-your-dockerhub-username/my-project-backend:<github-commit-sha>
-```
-
-## CI/CD Deploy Steps
-
-After secrets and variables are ready:
-
-1. Commit changes:
-
-```bash
-git add .
-git commit -m "setup production docker cicd"
-```
-
-2. Push to `main`:
-
-```bash
-git push origin main
-```
-
-3. Open GitHub Actions:
-
-```txt
-GitHub repository -> Actions -> CI/CD Docker Deploy
-```
-
-4. Wait for all jobs to pass.
-5. Open your API:
-
-```txt
-http://your-server-ip:5000
-http://your-server-ip:5000/api/docs
-```
-
-## Manual Rollback
-
-GitHub Actions pushes an image with commit SHA. To rollback:
-
-1. SSH into VPS:
-
-```bash
-ssh your-user@your-server-ip
-cd /opt/nestjs-boilerplate-mongodb
-```
-
-2. Edit `.env`:
-
-```bash
-nano .env
-```
-
-Change:
-
-```env
-DOCKER_IMAGE=your-dockerhub-username/your-image:old-commit-sha
-```
-
-3. Restart:
-
-```bash
-docker compose pull
-docker compose up -d
-docker compose ps
-```
-
-## Production Checklist
-
-Before real production launch:
-
-- Use MongoDB Atlas or managed MongoDB
-- Set `NODE_ENV=production`
-- Replace all `change-me-*` secrets
-- Use long random JWT secrets
-- Set exact `CORS_ORIGIN`, not `*`
-- Configure AWS S3 only if uploads are used
-- Configure email only if OTP/mail is used
-- Configure Stripe only if payments are used
-- Keep `.env` out of Git
-- Add all required GitHub secrets
-- Add Docker Hub access token, not your main password
-- Make sure VPS Docker is installed
-- Open only required firewall ports
-- Put Nginx or another reverse proxy in front for domain and HTTPS
-- Run `npm run build`, `npm run lint`, `npm test`, and `npm run test:e2e`
-
-## Common Deployment Commands
-
-On VPS:
-
-```bash
-# go to app folder
-cd /opt/nestjs-boilerplate-mongodb
-
-# check status
-docker compose ps
-
-# check logs
-docker compose logs -f app
-
-# restart app
-docker compose restart app
-
-# pull latest image and restart
-docker compose pull
-docker compose up -d
-
-# remove unused images
-docker image prune -f
-```
+- Local MongoDB only: `docker compose -f docker-compose.local.yml up -d`
+- Production image and CI/CD: see [docs/deployment.md](docs/deployment.md)
+  (multi-stage `Dockerfile`, `docker-compose.yml`, `.github/workflows/deploy.yml`).
 
 ## Troubleshooting
 
-Docker permission error:
-
-```bash
-sudo usermod -aG docker $USER
-newgrp docker
-```
-
-Port already in use:
-
-```bash
-sudo lsof -i :5000
-sudo kill -9 <PID>
-```
-
-Container keeps restarting:
-
-```bash
-docker compose logs -f app
-```
-
-MongoDB connection fails:
-
-- Check `MONGO_URI`
-- Check Atlas IP whitelist
-- Check database username/password
-- If using Docker MongoDB, use `mongodb://mongo:27017/nestjs_boilerplate`
-
-GitHub Actions SSH fails:
-
-- Check `SERVER_HOST`
-- Check `SERVER_USER`
-- Check `SERVER_PORT`
-- Check `SERVER_SSH_KEY`
-- Make sure public key is in VPS `~/.ssh/authorized_keys`
-
-Docker Hub push fails:
-
-- Check `DOCKER_USERNAME`
-- Use Docker Hub access token in `DOCKER_PASSWORD`
-- Check `DOCKER_IMAGE_NAME`
-
-## Reusing This Boilerplate For A New Project
-
-1. Change `APP_NAME` in `.env`.
-2. Update `name`, `description`, and `author` in `package.json`.
-3. Update MongoDB database name in `MONGO_URI`.
-4. Replace all JWT secrets.
-5. Remove modules you do not need.
-6. Rename module fields and DTO examples for your business domain.
-7. Update this README with your real project details.
-8. Run all checks before starting feature work.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit the [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out official video [courses](https://courses.nestjs.com/).
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you would like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay In Touch
-
-- Author - [Kamil Mysliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-This project is currently marked as `UNLICENSED` in `package.json`. Update the license before publishing or sharing publicly.
+| Symptom | Fix |
+| --- | --- |
+| Login says "Verify your email" | Enter the 6-digit code (printed in the server log when SMTP is unset), or set `REQUIRE_EMAIL_VERIFICATION=false` locally |
+| Upload returns "AWS S3 is not configured" | Set `AWS_BUCKET_NAME` (and region/credentials) |
+| Payments return 503 | Set the Stripe keys; run `stripe listen` for webhooks |
+| 429 from a frontend server | Set `INTERNAL_API_KEY` here and send it as `x-internal-key` from server code |
+| Refresh cookie not sent | Use `localhost` everywhere (not `127.0.0.1`), and keep `credentials: true` on requests |
+| API won't start in production | Check the four start-up requirements under "Environment variables" |
