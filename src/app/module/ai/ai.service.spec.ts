@@ -236,4 +236,46 @@ describe('AI payload mapper & service', () => {
     );
     expect(res.scores.overall_score).toBe(72.22);
   });
+  describe('refineCv response shapes', () => {
+    const cv = { headline: 'Senior Bookkeeper', summary: 'Refined' };
+    const request = {
+      cv,
+      scope: 'summary',
+      instruction: 'Shorter',
+      profile: { _id: 'p1' },
+    } as never;
+    const refineWith = async (body: unknown) => {
+      const service = new AiService();
+      jest
+        .spyOn(
+          (service as unknown as { http: { post: jest.Mock } }).http,
+          'post',
+        )
+        .mockResolvedValue({ data: body });
+      return service.refineCv(request);
+    };
+
+    it.each([
+      [
+        'the documented { data: { cv, refinedScope } } envelope',
+        {
+          statusCode: 200,
+          success: true,
+          message: 'ok',
+          data: { cv, refinedScope: 'summary' },
+        },
+      ],
+      ['{ cv }', { cv }],
+      ['{ data: cv }', { data: cv }],
+      ['a bare CV document', cv],
+    ])('accepts %s', async (_name, body) => {
+      await expect(refineWith(body)).resolves.toEqual(cv);
+    });
+
+    it('reports an unusable response as 502 with the remote message', async () => {
+      await expect(
+        refineWith({ message: 'Nothing refined', data: { other: 1 } }),
+      ).rejects.toMatchObject({ status: 502 });
+    });
+  });
 });

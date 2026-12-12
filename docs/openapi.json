@@ -7235,7 +7235,7 @@
           "date": {
             "format": "date-time",
             "type": "string",
-            "example": "2026-12-10T10:19:58.327Z"
+            "example": "2026-12-12T03:25:50.832Z"
           },
           "positionName": {
             "type": "string",
@@ -7912,6 +7912,11 @@
           "documentUrl": {
             "type": "string",
             "example": "https://example.com/cert.pdf"
+          },
+          "uploadIndex": {
+            "type": "number",
+            "description": "Index (0-based) of the uploaded file in this request that belongs to this item. If any item sets it, only items that set it receive an uploaded file; otherwise files are matched to items by position.",
+            "example": 0
           }
         },
         "required": [
@@ -7936,6 +7941,11 @@
           "fileUrl": {
             "type": "string",
             "example": "https://example.com/case-study.pdf"
+          },
+          "uploadIndex": {
+            "type": "number",
+            "description": "Index (0-based) of the uploaded file in this request that belongs to this item. If any item sets it, only items that set it receive an uploaded file; otherwise files are matched to items by position.",
+            "example": 0
           }
         },
         "required": [

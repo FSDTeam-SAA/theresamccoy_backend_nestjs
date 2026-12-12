@@ -208,11 +208,18 @@ These sections follow proposal steps 01–19. Step 15 (matching) happens on the 
   - `certifications` as `[{ title, issuer, year: number, documentUrl }]`
   - `portfolio` as `[{ title, description, department, fileUrl }]`
   - `workHistory` as `[{ title, industry, employmentType, workMode, startYear, endYear, isCurrent, description }]`
-- **Files:**
-  - `profilePicture`
+- **Files** (documents must be **PDF**; Word files are rejected):
+  - `profilePicture` (an image)
   - `uploadResume`
   - `uploadCoverLetter` (alias `coverLetter`)
-  - `portfolioFiles[]` and `certificateDocuments[]` (alias `certificationFiles`), each in the same order as its array
+  - `portfolioFiles[]` and `certificateDocuments[]` (alias `certificationFiles`)
+- **Matching files to items.** By default file *N* goes to item *N* of the JSON array, with no
+  gaps, so a single new file would land on the first item. To attach files to specific items,
+  give those items an `uploadIndex` (the 0-based position of the file in this request). When
+  any item has `uploadIndex`, only items that have it receive a file, and items without a new
+  file keep their `fileUrl` / `documentUrl`. An `uploadIndex` with no matching file returns 400.
+- **Email is not changed by this route.** `email` here updates only the profile's contact
+  address; the account's sign-in email is untouched.
 
 ### 3.4 Assessment and automatic scoring (steps 05–06)
 | Action | Endpoint | Notes |

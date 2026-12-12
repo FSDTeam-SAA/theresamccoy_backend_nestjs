@@ -353,6 +353,122 @@ describe('isolated MongoDB API workflows', () => {
     }
   });
 
+  it('does not let a profile edit change the account sign-in email', async () => {
+    const before = await model('User').findById(bookkeeperId).lean<any>();
+    const response = await api()
+      .patch('/api/v1/bookkeeper/profile/me')
+      .set('Authorization', auth(bookkeeperToken))
+      .send({ email: 'attacker@example.com', phoneNumber: '+1 555 010 4040' })
+      .expect(200);
+    // The profile's contact fields update…
+    expect(response.body.data.phoneNumber).toBe('+1 555 010 4040');
+    // …but the sign-in identity is untouched, and still verified.
+    const after = await model('User').findById(bookkeeperId).lean<any>();
+    expect(after.email).toBe(before.email);
+    expect(after.isEmailVerified).toBe(true);
+    expect(after.phoneNumber).toBe('+1 555 010 4040');
+    await api()
+      .post('/api/v1/auth/login')
+      .send({ email: before.email, password: 'Integration123!' })
+      .expect(200);
+  });
+
+  it('attaches uploaded files to the intended certification/portfolio item (uploadIndex)', async () => {
+    const { fileUpload } = require('../src/app/helpers/fileUploder');
+    const upload = jest
+      .spyOn(fileUpload, 'uploadToS3')
+      .mockImplementation(async (file: any) => ({
+        url: 'https://example.com/' + file.originalname,
+        public_id: file.originalname,
+      }));
+    const pdf = (name: string) => ({
+      filename: name,
+      contentType: 'application/pdf',
+    });
+    const patch = () =>
+      api()
+        .patch('/api/v1/bookkeeper/profile/me')
+        .set('Authorization', auth(bookkeeperToken));
+    try {
+      // Two certifications that already have documents…
+      const first = await patch()
+        .field(
+          'certifications',
+          JSON.stringify([
+            { title: 'A', year: 2020 },
+            { title: 'B', year: 2021 },
+          ]),
+        )
+        .attach('certificateDocuments', Buffer.from('%PDF a'), pdf('a.pdf'))
+        .attach('certificateDocuments', Buffer.from('%PDF b'), pdf('b.pdf'))
+        .expect(200);
+      expect(first.body.data.certifications.map((c: any) => c.fileUrl)).toEqual(
+        ['https://example.com/a.pdf', 'https://example.com/b.pdf'],
+      );
+      // …then a third, with only ITS file uploaded. Positional matching would
+      // have attached c.pdf to item 0 ("A"); uploadIndex attaches it to "C".
+      const existing = first.body.data.certifications.map((c: any) => ({
+        title: c.title,
+        year: c.year,
+        fileUrl: c.fileUrl,
+      }));
+      const second = await patch()
+        .field(
+          'certifications',
+          JSON.stringify([
+            ...existing,
+            { title: 'C', year: 2022, uploadIndex: 0 },
+          ]),
+        )
+        .attach('certificateDocuments', Buffer.from('%PDF c'), pdf('c.pdf'))
+        .expect(200);
+      expect(
+        second.body.data.certifications.map((c: any) => [c.title, c.fileUrl]),
+      ).toEqual([
+        ['A', 'https://example.com/a.pdf'],
+        ['B', 'https://example.com/b.pdf'],
+        ['C', 'https://example.com/c.pdf'],
+      ]);
+      expect(second.body.data.certifications[2]).not.toHaveProperty(
+        'uploadIndex',
+      );
+
+      // Portfolio uses the same routing; items without uploadIndex get no file.
+      const portfolio = await patch()
+        .field(
+          'portfolio',
+          JSON.stringify([{ title: 'P1' }, { title: 'P2', uploadIndex: 0 }]),
+        )
+        .attach('portfolioFiles', Buffer.from('%PDF p'), pdf('p2.pdf'))
+        .expect(200);
+      expect(
+        portfolio.body.data.portfolio.map((p: any) => [p.title, p.fileUrl]),
+      ).toEqual([
+        ['P1', undefined],
+        ['P2', 'https://example.com/p2.pdf'],
+      ]);
+
+      // Without uploadIndex the old positional behaviour is unchanged.
+      const positional = await patch()
+        .field('portfolio', JSON.stringify([{ title: 'Q1' }, { title: 'Q2' }]))
+        .attach('portfolioFiles', Buffer.from('%PDF q'), pdf('q1.pdf'))
+        .expect(200);
+      expect(positional.body.data.portfolio[0].fileUrl).toBe(
+        'https://example.com/q1.pdf',
+      );
+
+      // An index that points at no uploaded file is rejected, not ignored.
+      upload.mockClear();
+      await patch()
+        .field('portfolio', JSON.stringify([{ title: 'Z', uploadIndex: 3 }]))
+        .attach('portfolioFiles', Buffer.from('%PDF z'), pdf('z.pdf'))
+        .expect(400);
+      expect(upload).not.toHaveBeenCalled();
+    } finally {
+      upload.mockRestore();
+    }
+  });
+
   it('enforces assessment prerequisites on list, open and save; rejects cycles', async () => {
     const createForm = async (payload: any) =>
       (

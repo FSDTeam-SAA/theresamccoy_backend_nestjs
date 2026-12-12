@@ -425,6 +425,35 @@ export class BookkeeperService {
     return bookkeeper;
   }
 
+  /**
+   * Decides which uploaded file (if any) belongs to item `i` of a JSON list.
+   * Default: files are matched to items by position. If any item carries an
+   * explicit `uploadIndex`, only those items receive a file, so a client can
+   * attach one new file to the third item without re-sending the others.
+   */
+  private fileResolver(
+    items: Array<{ uploadIndex?: number }>,
+    files: Express.Multer.File[],
+  ) {
+    const explicit = items.some((item) => item.uploadIndex !== undefined);
+    if (explicit) {
+      for (const item of items) {
+        if (item.uploadIndex !== undefined && !files[item.uploadIndex]) {
+          throw new HttpException(
+            `uploadIndex ${item.uploadIndex} has no matching uploaded file`,
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+      }
+    }
+    return (index: number): Express.Multer.File | undefined =>
+      explicit
+        ? items[index].uploadIndex !== undefined
+          ? files[items[index].uploadIndex]
+          : undefined
+        : files[index];
+  }
+
   async updateMyProfile(
     userId: string,
     dto: UpdateMyBookkeeperProfileDto,
@@ -509,15 +538,20 @@ export class BookkeeperService {
       updateData.uploadCoverLetter = coverUrl;
     }
     if (dto.certifications) {
+      const fileFor = this.fileResolver(dto.certifications, certificateFiles);
       updateData.certifications = await Promise.all(
         dto.certifications.map(async (item, index) => {
-          const uploadedUrl = certificateFiles[index]
-            ? (await fileUpload.uploadToS3(certificateFiles[index])).url
+          const file = fileFor(index);
+          const uploadedUrl = file
+            ? (await fileUpload.uploadToS3(file)).url
             : undefined;
+          // `uploadIndex` only routes the upload; it is never stored.
+          const { uploadIndex: _routed, ...stored } = item;
+          void _routed;
           return {
-            ...item,
-            fileUrl: uploadedUrl ?? item.fileUrl ?? item.documentUrl,
-            documentUrl: uploadedUrl ?? item.documentUrl ?? item.fileUrl,
+            ...stored,
+            fileUrl: uploadedUrl ?? stored.fileUrl ?? stored.documentUrl,
+            documentUrl: uploadedUrl ?? stored.documentUrl ?? stored.fileUrl,
           };
         }),
       );
@@ -543,13 +577,19 @@ export class BookkeeperService {
           HttpStatus.BAD_REQUEST,
         );
       }
+      const fileFor = this.fileResolver(dto.portfolio, uploadedFiles);
       updateData.portfolio = await Promise.all(
-        dto.portfolio.map(async (item, index) => ({
-          ...item,
-          fileUrl: uploadedFiles[index]
-            ? (await fileUpload.uploadToS3(uploadedFiles[index])).url
-            : item.fileUrl,
-        })),
+        dto.portfolio.map(async (item, index) => {
+          const file = fileFor(index);
+          const { uploadIndex: _routed, ...stored } = item;
+          void _routed;
+          return {
+            ...stored,
+            fileUrl: file
+              ? (await fileUpload.uploadToS3(file)).url
+              : stored.fileUrl,
+          };
+        }),
       );
     }
 
@@ -559,12 +599,11 @@ export class BookkeeperService {
       { new: true, runValidators: true },
     );
 
-    const userFields = [
-      'firstName',
-      'lastName',
-      'email',
-      'phoneNumber',
-    ] as const;
+    // Only display fields propagate to the account. `email` must NOT: it is the
+    // sign-in identity (and password-reset target), so changing it from a
+    // profile edit would let a stolen session take over the account without
+    // re-verification. The profile's own `email` is just a contact address.
+    const userFields = ['firstName', 'lastName', 'phoneNumber'] as const;
     const userUpdate: Record<string, unknown> = Object.fromEntries(
       userFields
         .filter((field) => dto[field] !== undefined)

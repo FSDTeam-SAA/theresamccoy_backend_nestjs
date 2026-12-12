@@ -60,21 +60,46 @@ export class AiService {
     this.logger.log(
       `Refining AI CV (${payload.scope}) for bookkeeper ${payload.profile._id}`,
     );
+    // The AI service answers { data: { cv, refinedScope } } (see its OpenAPI
+    // `CVRefineResult`); older/other shapes are tolerated: { cv }, { data: cv }
+    // and a bare CV document.
     const { data } = await this.http.post<
-      AiCvDocument | { data?: AiCvDocument; cv?: AiCvDocument }
+      | AiCvDocument
+      | { cv?: AiCvDocument; data?: AiCvDocument | { cv?: AiCvDocument } }
     >('/api/v1/cv/refine', payload);
 
-    if (
-      data &&
-      typeof data === 'object' &&
-      'cv' in data &&
-      data.cv &&
-      typeof data.cv === 'object'
-    ) {
-      return data.cv;
-    }
+    const refined = this.findRefinedCv(data);
+    if (refined) return refined;
+    throw this.badGateway(data);
+  }
 
-    return this.unwrap<AiCvDocument>(data, 'headline');
+  /** 502 carrying the AI service's own message, so clients can show the reason. */
+  private badGateway(body: unknown) {
+    const message =
+      typeof body === 'object' && body !== null && 'message' in body
+        ? (body as { message?: unknown }).message
+        : undefined;
+    return new HttpException(
+      typeof message === 'string' && message
+        ? message
+        : 'AI service returned an unexpected response',
+      HttpStatus.BAD_GATEWAY,
+    );
+  }
+
+  private findRefinedCv(body: unknown): AiCvDocument | undefined {
+    const isCv = (value: unknown): value is AiCvDocument =>
+      typeof value === 'object' && value !== null && 'headline' in value;
+    const record = (value: unknown) =>
+      typeof value === 'object' && value !== null
+        ? (value as Record<string, unknown>)
+        : undefined;
+    const top = record(body);
+    const inner = record(top?.data);
+    for (const candidate of [top?.cv, inner?.cv, top?.data, top]) {
+      if (isCv(candidate)) return candidate;
+    }
+    return undefined;
   }
 
   private unwrap<T extends object>(
@@ -94,10 +119,6 @@ export class AiService {
     ) {
       return body.data;
     }
-    const remoteMessage =
-      body && typeof body === 'object' && 'message' in body && body.message
-        ? String(body.message)
-        : 'AI service returned an unexpected response';
-    throw new HttpException(remoteMessage, HttpStatus.BAD_GATEWAY);
+    throw this.badGateway(body);
   }
 }

@@ -69,6 +69,19 @@ export class BookkeeperCertificationDto {
   @IsOptional()
   @IsUrl({ require_tld: false })
   documentUrl?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Index (0-based) of the uploaded file in this request that belongs to this item. ' +
+      'If any item sets it, only items that set it receive an uploaded file; ' +
+      'otherwise files are matched to items by position.',
+    example: 0,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  uploadIndex?: number;
 }
 
 export class BookkeeperPortfolioDto {
@@ -93,6 +106,19 @@ export class BookkeeperPortfolioDto {
   @IsOptional()
   @IsUrl({ require_tld: false })
   fileUrl?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Index (0-based) of the uploaded file in this request that belongs to this item. ' +
+      'If any item sets it, only items that set it receive an uploaded file; ' +
+      'otherwise files are matched to items by position.',
+    example: 0,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  uploadIndex?: number;
 }
 
 export class BookkeeperWorkHistoryDto {
@@ -241,7 +267,10 @@ export class UpdateMyBookkeeperProfileDto {
   @IsString({ each: true })
   languages?: string[];
 
-  @ApiPropertyOptional({ type: [String], example: ['Bank Reconciliation', 'Month-end Close'] })
+  @ApiPropertyOptional({
+    type: [String],
+    example: ['Bank Reconciliation', 'Month-end Close'],
+  })
   @Transform(parseJson)
   @IsOptional()
   @IsArray()
