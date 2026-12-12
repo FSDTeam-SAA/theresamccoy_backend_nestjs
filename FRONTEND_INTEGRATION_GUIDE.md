@@ -287,8 +287,9 @@ These sections follow proposal steps 01–19. Step 15 (matching) happens on the 
 ### 3.9 Reviews (step 19) and settings
 | Action | Endpoint |
 |---|---|
-| My reviews | `GET /reviews/me` |
-| Submit a review | `POST /reviews` with `{ engagementId, rating 1–5, comment }`. The engagement must be `completed`; one review per engagement. |
+| My received reviews | `GET /reviews/me`: reviews in `data` (each has `cycle`, `rating`, optional `ratings{communication,accuracy,timeliness,expertise}`), summary in `meta` `{ averageRating, totalReviews, dimensions }` |
+| Check-ins I can submit now | `GET /reviews/due` returns `[{ engagementId, projectTitle, cycle }]` |
+| Submit a review | `POST /reviews` with `{ engagementId, cycle?: '30_day' \| '90_day' \| 'final' (default final), rating 1–5, comment, ratings? }`. `30_day`/`90_day` open that many days after the platform fee was paid (engagement `active` or `completed`); `final` needs a `completed` engagement. One review per engagement, reviewer and cycle (409 otherwise). |
 | Profile settings | `GET /user/profile`; `PUT /user/profile` (multipart: `firstName?`, `lastName?`, `phoneNumber?`, `address?`, `profilePicture?`) |
 | Password | `POST /auth/change-password` |
 | Notifications | §5 |

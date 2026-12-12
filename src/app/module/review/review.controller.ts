@@ -34,6 +34,16 @@ export class ReviewController {
     return { data: result.data, meta: result.summary };
   }
 
+  @Get('due')
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper', 'business'))
+  @ApiOperation({
+    summary: 'Check-in reviews (30-day, 90-day, final) I can submit now',
+  })
+  async due(@Req() req: Request) {
+    return { data: await this.service.due(req.user!) };
+  }
+
   @Get('user/:userId')
   @ApiOperation({ summary: 'Get reviews and rating summary for a user' })
   async list(@Param('userId') userId: string) {
