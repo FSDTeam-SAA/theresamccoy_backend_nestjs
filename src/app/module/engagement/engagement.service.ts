@@ -28,7 +28,8 @@ import {
 } from './entities/engagement.entity';
 import { SupportService } from '../support/support.service';
 import { DomainEvents, EngagementFact, idOf } from '../../events/domain-events';
-export function calculateFee(projectValue: number) {
+import { SettingsService } from '../settings/settings.service';
+export function calculateFee(projectValue: number, feePercent = 10) {
   if (
     !Number.isFinite(projectValue) ||
     projectValue < 5 ||
@@ -41,7 +42,7 @@ export function calculateFee(projectValue: number) {
   const projectValueCents = Math.round(projectValue * 100);
   return {
     projectValueCents,
-    platformFeeCents: Math.round(projectValueCents / 10),
+    platformFeeCents: Math.round((projectValueCents * feePercent) / 100),
   };
 }
 @Injectable()
@@ -64,6 +65,7 @@ export class EngagementService {
     private readonly messages: Model<EngagementMessage>,
     private readonly support: SupportService,
     private readonly events: DomainEvents,
+    private readonly settings: SettingsService,
   ) {}
 
   /** Common engagement payload for domain events (User ids, never contacts). */
@@ -86,7 +88,10 @@ export class EngagementService {
     if (dto.businessAgreed !== true || dto.bookkeeperAgreed !== true)
       throw new BadRequestException('Both parties must agree to proceed');
 
-    const fee = calculateFee(dto.projectValue);
+    const fee = calculateFee(
+      dto.projectValue,
+      await this.settings.get('platformFeePercent'),
+    );
     const meeting = await this.meetings.findById(dto.meetingId);
     if (!meeting || meeting.status !== 'completed' || !meeting.completedAt)
       throw new BadRequestException('A completed pre-meeting is required');
@@ -635,5 +640,38 @@ export class EngagementService {
       );
     if (engagement.status !== 'active')
       throw new ConflictException('Milestones can only change while active');
+  }
+
+  /** Admin: refund the platform fee through Stripe and close the engagement. */
+  async refundFee(id: string) {
+    if (!Types.ObjectId.isValid(id))
+      throw new BadRequestException('Invalid engagement ID');
+    const engagement = await this.engagements.findById(id);
+    if (!engagement) throw new NotFoundException('Engagement not found');
+    if (engagement.paymentStatus === 'refunded')
+      throw new ConflictException('The platform fee was already refunded');
+    if (
+      engagement.paymentStatus !== 'paid' ||
+      !engagement.stripePaymentIntentId
+    )
+      throw new ConflictException('There is no paid platform fee to refund');
+    if (!this.stripe)
+      throw new ServiceUnavailableException('Stripe is not configured');
+    await this.stripe.refunds.create(
+      { payment_intent: engagement.stripePaymentIntentId },
+      { idempotencyKey: `engagement-refund-${id}` },
+    );
+    const result = await this.engagements.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          paymentStatus: 'refunded',
+          contactUnlocked: false,
+          status: 'cancelled',
+        },
+      },
+      { new: true },
+    );
+    return result!;
   }
 }

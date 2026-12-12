@@ -13,6 +13,13 @@ export default {
   port: toNumber(process.env.PORT, 3000),
   env: process.env.NODE_ENV || 'development',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  /** Public website, used in links inside emails (newsletter confirmation). */
+  websiteUrl: (
+    process.env.WEBSITE_URL ||
+    (process.env.CORS_ORIGIN || 'http://localhost:3000').split(',')[0]
+  )
+    .trim()
+    .replace(/\/$/, ''),
   mongoUri:
     process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/nestjs_boilerplate',
   isMongoEnabled: true,

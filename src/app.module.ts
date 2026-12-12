@@ -31,6 +31,11 @@ import { EngagementModule } from './app/module/engagement/engagement.module';
 import { ReviewModule } from './app/module/review/review.module';
 import { AiModule } from './app/module/ai/ai.module';
 import { DocumentModule } from './app/module/document/document.module';
+import { SettingsModule } from './app/module/settings/settings.module';
+import { DisputeModule } from './app/module/dispute/dispute.module';
+import { AnalyticsModule } from './app/module/analytics/analytics.module';
+import { BlogModule } from './app/module/blog/blog.module';
+import { NewsletterModule } from './app/module/newsletter/newsletter.module';
 
 @Module({
   imports: [
@@ -41,6 +46,11 @@ import { DocumentModule } from './app/module/document/document.module';
     EventsModule,
     NotificationModule,
     DocumentModule,
+    SettingsModule,
+    DisputeModule,
+    AnalyticsModule,
+    BlogModule,
+    NewsletterModule,
     SupportModule,
     ContentModule,
     UserModule,

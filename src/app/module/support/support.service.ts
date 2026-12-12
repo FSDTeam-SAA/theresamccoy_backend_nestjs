@@ -95,6 +95,18 @@ export class SupportService {
       },
       { $sort: { 'lastMessage._id': -1 } },
       { $limit: 100 },
+      {
+        $lookup: {
+          from: 'users',
+          localField: '_id',
+          foreignField: '_id',
+          pipeline: [
+            { $project: { firstName: 1, lastName: 1, email: 1, role: 1 } },
+          ],
+          as: 'user',
+        },
+      },
+      { $addFields: { user: { $first: '$user' } } },
     ]);
   }
   /** Latest 50 messages of one user's thread with sender populated (legacy engagement support API). */

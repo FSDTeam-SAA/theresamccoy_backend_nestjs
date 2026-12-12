@@ -1,6 +1,7 @@
 import { ReviewAssignmentDto } from './dto/review-assignment.dto';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
 import { DomainEvents } from '../../events/domain-events';
+import { SettingsService } from '../settings/settings.service';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -55,6 +56,7 @@ export class CourseService {
     @InjectModel(Certificate.name)
     private readonly certificateModel: Model<CertificateDocument>,
     private readonly events: DomainEvents,
+    private readonly settings: SettingsService,
   ) {}
 
   async createCourse(
@@ -742,7 +744,7 @@ export class CourseService {
       courseId,
       lessonId,
       score,
-      passed: score >= 80,
+      passed: score >= (await this.settings.get('quizPassThreshold')),
       correctAnswers,
       totalQuestions: lesson.quizzes.length,
     });

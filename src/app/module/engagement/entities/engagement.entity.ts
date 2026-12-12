@@ -59,7 +59,7 @@ export class Engagement {
   })
   status!: string;
 
-  @Prop({ default: 'unpaid', enum: ['unpaid', 'paid'] })
+  @Prop({ default: 'unpaid', enum: ['unpaid', 'paid', 'refunded'] })
   paymentStatus!: string;
 
   @Prop({ default: false })

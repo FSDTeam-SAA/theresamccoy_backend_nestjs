@@ -47,9 +47,10 @@ export const LINKS = {
     bookkeepers: '/bookkeepers',
     businessOwners: '/business-owners',
     submissions: '/applications',
-    requests: '/marketplace/requests',
-    meetings: '/marketplace/meetings',
-    engagement: (id: string) => `/marketplace/engagements/${id}`,
+    requests: '/requests',
+    meetings: '/meetings',
+    engagement: (id: string) => `/engagements/${id}`,
+    disputes: '/disputes',
     support: '/support',
   },
 } as const;
@@ -455,6 +456,41 @@ export class WorkflowListener {
           link: LINKS.admin.engagement(e.engagementId),
         }),
       ]),
+    );
+  }
+
+  @OnEvent('dispute.opened', { async: true })
+  onDisputeOpened(e: DomainEventMap['dispute.opened']) {
+    return this.safely('dispute.opened', () =>
+      this.notifications.notifyAdmins(
+        {
+          type: 'dispute.opened',
+          title: 'A dispute was opened',
+          body: e.projectTitle,
+          link: LINKS.admin.disputes,
+          data: { disputeId: e.disputeId, engagementId: e.engagementId },
+        },
+        { email: true },
+      ),
+    );
+  }
+
+  @OnEvent('dispute.resolved', { async: true })
+  onDisputeResolved(e: DomainEventMap['dispute.resolved']) {
+    return this.safely('dispute.resolved', () =>
+      this.notifications.notify(
+        e.participantUserIds,
+        {
+          type: 'dispute.resolved',
+          title: e.refunded
+            ? 'Your dispute was resolved and the platform fee refunded'
+            : 'Your dispute was resolved',
+          body: e.projectTitle,
+          link: '/dashboard',
+          data: { disputeId: e.disputeId, engagementId: e.engagementId },
+        },
+        { email: true },
+      ),
     );
   }
 

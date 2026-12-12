@@ -57,7 +57,9 @@ export class CertificateService {
       this.courseModel.findById(courseId),
       this.certificateModel.findOne({
         $or: [
-          { certificateID: createCertificateDto.certificateID },
+          ...(createCertificateDto.certificateID
+            ? [{ certificateID: createCertificateDto.certificateID }]
+            : []),
           { bookkeeperId, courseId },
         ],
       }),
@@ -99,8 +101,13 @@ export class CertificateService {
       const certificateUrl = await fileUpload.uploadToS3(file);
       certificateData.certificateUrl = certificateUrl.url;
     }
+    // Admins can leave these blank: the server fills sensible defaults.
     const certificate = await this.certificateModel.create({
       ...certificateData,
+      title:
+        certificateData.title ?? `${course.name} — Certificate of Completion`,
+      issueDate: certificateData.issueDate ?? new Date(),
+      certificateID: certificateData.certificateID ?? this.newCertificateId(),
       bookkeeperId: bookkeeper._id,
       courseId: course._id,
     });

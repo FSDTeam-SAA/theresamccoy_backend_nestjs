@@ -97,25 +97,28 @@ export class MeetingScheduleService {
         path: 'bookkeeperId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .populate({
         path: 'businessId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .skip(skip)
       .limit(limit)
       .sort({ [sortBy]: sortOrder });
 
+    const total =
+      await this.meetingScheduleModel.countDocuments(whenConditions);
     return {
       data: schedules,
       meta: {
         page,
         limit,
+        total,
       },
     };
   }
@@ -162,14 +165,14 @@ export class MeetingScheduleService {
         path: 'bookkeeperId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .populate({
         path: 'businessId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .skip(skip)
@@ -203,14 +206,14 @@ export class MeetingScheduleService {
 
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .populate({
         path: 'businessId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       });
 

@@ -86,14 +86,14 @@ export class RequestService {
         path: 'bookkeeperId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .populate({
         path: 'businessId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .skip(skip)
@@ -116,14 +116,14 @@ export class RequestService {
         path: 'bookkeeperId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       },
       {
         path: 'businessId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       },
     ];
@@ -177,14 +177,14 @@ export class RequestService {
         path: 'bookkeeperId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .populate({
         path: 'businessId',
         populate: {
           path: 'userId',
-          select: '-password',
+          select: 'firstName lastName email profilePicture',
         },
       })
       .skip(skip)

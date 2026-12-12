@@ -24,23 +24,26 @@ export class CreateCertificateDto {
   @ApiProperty({
     example: 'Professional Bookkeeping Certificate',
   })
+  @IsOptional()
   @IsString()
   @MinLength(1)
-  title!: string;
+  title?: string;
 
   @ApiProperty({
     example: '2026-08-26',
   })
+  @IsOptional()
   @Type(() => Date)
   @IsDate()
-  issueDate!: Date;
+  issueDate?: Date;
 
   @ApiProperty({
     example: '12SASF456',
   })
+  @IsOptional()
   @IsString()
   @MinLength(1)
-  certificateID!: string;
+  certificateID?: string;
 
   @ApiPropertyOptional({
     type: String,

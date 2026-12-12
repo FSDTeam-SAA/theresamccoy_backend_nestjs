@@ -125,7 +125,11 @@ export class PaymentService {
 
     const userSearchAbleFields = ['paymentType', 'status'];
 
-    const { searchTerm, ...filterData } = params;
+    const { searchTerm: rawSearch, ...filterData } = params;
+    const searchTerm =
+      typeof rawSearch === 'string'
+        ? rawSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        : undefined;
 
     const whereConditions: Record<string, unknown> = {};
     const orConditions: Record<string, unknown>[] = [];
@@ -143,7 +147,8 @@ export class PaymentService {
       const users = await this.userModel
         .find({
           $or: [
-            { fullName: { $regex: searchTerm, $options: 'i' } },
+            { firstName: { $regex: searchTerm, $options: 'i' } },
+            { lastName: { $regex: searchTerm, $options: 'i' } },
             { email: { $regex: searchTerm, $options: 'i' } },
           ],
         })
@@ -173,7 +178,7 @@ export class PaymentService {
       .skip(skip)
       .limit(limit)
       .sort({ [sortBy]: sortOrder })
-      .populate('user')
+      .populate('user', 'firstName lastName email')
       .populate('subscribe');
 
     return {

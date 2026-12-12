@@ -396,7 +396,7 @@ export class ApplicationSubmissionService {
       this.submissionModel.countDocuments(where),
       this.submissionModel
         .find(where)
-        .populate('userId')
+        .populate('userId', 'firstName lastName email profilePicture')
         .populate('formId')
         .skip(skip)
         .limit(limit)
@@ -419,7 +419,7 @@ export class ApplicationSubmissionService {
 
     const application = await this.submissionModel
       .findById(id)
-      .populate('userId')
+      .populate('userId', 'firstName lastName email profilePicture')
       .populate('formId');
 
     if (!application) {

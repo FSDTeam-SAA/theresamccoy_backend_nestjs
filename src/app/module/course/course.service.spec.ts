@@ -25,6 +25,8 @@ describe('quiz scoring and training progression', () => {
     { findOne: jest.fn(async () => ({})) } as unknown as Model<any>,
     {} as Model<any>,
     {} as Model<any>,
+    { emit: jest.fn() } as never,
+    { get: jest.fn(async () => 80) } as never,
   );
   beforeEach(() => jest.clearAllMocks());
   it('scores answers on the server and returns no answer key', async () => {

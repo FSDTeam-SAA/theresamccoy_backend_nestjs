@@ -403,6 +403,17 @@ The admin app has no `/dashboard` route; its home is `/`.
 
 ---
 
+## 6b. Platform services added for the admin phase
+
+| Area | Endpoints | Notes |
+|---|---|---|
+| Settings | `GET /settings`, `PUT /settings` `{ platformFeePercent?, quizPassThreshold? }` (admin) | Range-checked. `platformFeePercent` (0–50, default 10) is applied to **new** contracts; `quizPassThreshold` (1–100, default 80) to every quiz submission. |
+| Disputes | `POST /disputes` `{ engagementId, reason }` (participant, engagement `active`/`completed`), `GET /disputes/me`, `GET /disputes/:id`, `POST /disputes/:id/messages` `{ text }`; admin: `GET /disputes?status=`, `PATCH /disputes/:id/status` `{ status: open\|under_review }`, `POST /disputes/:id/resolve` `{ note?, refund? }` | One open dispute per person per engagement (409). `refund: true` refunds the platform fee through Stripe first, then sets the engagement `paymentStatus: "refunded"`, `status: "cancelled"` and locks contacts. If Stripe fails the dispute stays open. Admins are notified when one opens; both participants when it resolves. |
+| Analytics | `GET /analytics/:report` with `report` = `funnel`, `revenue` (`?year=`), `training`, `assessments`; add `?format=csv` to download | Admin only. Every report is a flat list of rows. CSV cells starting with `= + - @` are prefixed with `'` so spreadsheets don't run them as formulas. |
+| Blog and resources | Public: `GET /blog?type=&category=&q=&page=&limit=` (no body), `GET /blog/:slug` (with Markdown `body`). Admin: `GET /blog/admin/all`, `GET /blog/admin/:id`, `POST /blog`, `PATCH /blog/:id`, `DELETE /blog/:id` | Cover and resource links must be `https`. `slug` is derived from the title unless given. The website must render `body` as sanitised Markdown. |
+| Newsletter | `POST /newsletter/subscribe` `{ email }` (reCAPTCHA action `newsletter`; always answers ok), `GET /newsletter/confirm?token=`, `GET /newsletter/unsubscribe?token=`; admin: `GET /newsletter/subscribers?status=&q=`, `GET /newsletter/subscribers/export?status=` (CSV), `DELETE /newsletter/subscribers/:id` | Double opt-in. The confirmation link is `${WEBSITE_URL}/newsletter/confirm?token=…`, so the website needs a page that calls the confirm endpoint. `WEBSITE_URL` defaults to the first `CORS_ORIGIN`. |
+| Certificates (admin) | `POST /certificate` now needs only `bookkeeperId` and `courseId`; title, date and ID are generated | |
+
 ## 7. Coming next (planned)
 
 These are in the approved implementation plan but **don't exist yet**. Don't build UI against them until this guide lists their routes.

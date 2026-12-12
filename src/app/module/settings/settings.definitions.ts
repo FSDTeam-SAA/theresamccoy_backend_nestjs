@@ -1,0 +1,41 @@
+export interface SettingDefinition {
+  key: string;
+  label: string;
+  description: string;
+  type: 'number';
+  default: number;
+  min: number;
+  max: number;
+  unit?: string;
+}
+
+/**
+ * Only keys listed here can be stored, and each is range-checked. Add a key
+ * here only together with the code that reads it, so every setting is live.
+ */
+export const SETTING_DEFINITIONS = [
+  {
+    key: 'platformFeePercent',
+    label: 'Platform fee',
+    description:
+      'Percentage of the project value the business pays when a contract is signed. Applies to contracts created from now on.',
+    type: 'number',
+    default: 10,
+    min: 0,
+    max: 50,
+    unit: '%',
+  },
+  {
+    key: 'quizPassThreshold',
+    label: 'Quiz pass mark',
+    description:
+      'Minimum score a bookkeeper needs on a lesson quiz to complete the lesson.',
+    type: 'number',
+    default: 80,
+    min: 1,
+    max: 100,
+    unit: '%',
+  },
+] as const satisfies readonly SettingDefinition[];
+
+export type SettingKey = (typeof SETTING_DEFINITIONS)[number]['key'];
