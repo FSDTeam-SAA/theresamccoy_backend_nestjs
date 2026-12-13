@@ -11,6 +11,8 @@ import {
   CourseEnrollment,
   CourseEnrollmentSchema,
   CourseSchema,
+  QuizAttempt,
+  QuizAttemptSchema,
 } from '../course/entities/course.entity';
 import { CertificateController } from './certificate.controller';
 import { CertificateService } from './certificate.service';
@@ -24,6 +26,7 @@ import { Certificate, CertificateSchema } from './entities/certificate.entity';
       { name: Course.name, schema: CourseSchema },
       { name: CourseProgress.name, schema: CourseProgressSchema },
       { name: CourseEnrollment.name, schema: CourseEnrollmentSchema },
+      { name: QuizAttempt.name, schema: QuizAttemptSchema },
     ]),
   ],
   controllers: [CertificateController],

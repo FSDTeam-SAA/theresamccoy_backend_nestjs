@@ -584,6 +584,7 @@ export class CourseService {
         userId,
         courseId,
         courseName: course.name,
+        validityMonths: course.validityMonths ?? 0,
       });
     }
     return result;

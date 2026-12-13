@@ -1,11 +1,18 @@
-import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { randomBytes } from 'crypto';
 import PDFDocument from 'pdfkit';
 import { DomainEvents } from '../../events/domain-events';
 import type { DomainEventMap } from '../../events/domain-events';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import buildWhereConditions from 'src/app/helpers/buildWhereConditions';
 import { fileUpload } from 'src/app/helpers/fileUploder';
 import paginationHelper, { IOptions } from 'src/app/helpers/pagenation';
@@ -21,7 +28,14 @@ import {
   CourseProgressDocument,
   CourseEnrollment,
   CourseEnrollmentDocument,
+  QuizAttempt,
 } from '../course/entities/course.entity';
+import {
+  RENEWAL_WINDOW_DAYS,
+  canRenew,
+  certificateStatus,
+  expiryFor,
+} from './certificate-validity';
 import { CreateCertificateDto } from './dto/create-certificate.dto';
 import { UpdateCertificateDto } from './dto/update-certificate.dto';
 import {
@@ -42,6 +56,8 @@ export class CertificateService {
     private readonly progressModel: Model<CourseProgressDocument>,
     @InjectModel(CourseEnrollment.name)
     private readonly enrollmentModel: Model<CourseEnrollmentDocument>,
+    @InjectModel(QuizAttempt.name)
+    private readonly attemptModel: Model<QuizAttempt>,
     private readonly events: DomainEvents,
   ) {}
 
@@ -305,17 +321,38 @@ export class CertificateService {
         userId: e.userId,
       });
       if (!bookkeeper) return;
-      const exists = await this.certificateModel.exists({
+      const now = new Date();
+      const existing = await this.certificateModel.findOne({
         bookkeeperId: bookkeeper._id,
         courseId: e.courseId,
       });
-      if (exists) return;
+      if (existing) {
+        // Finishing the course again renews an expiring or expired certificate.
+        if (!canRenew(existing.expiresAt, now)) return;
+        const expiresAt = expiryFor(now, e.validityMonths);
+        await this.certificateModel.updateOne(
+          { _id: existing._id },
+          {
+            $set: { renewedAt: now, remindersSent: [] },
+            ...(expiresAt ? { expiresAt } : { $unset: { expiresAt: '' } }),
+          },
+        );
+        this.events.emit('certificate.issued', {
+          userId: e.userId,
+          certificateId: String(existing._id),
+          courseName: e.courseName,
+        });
+        return;
+      }
       const certificate = await this.certificateModel.create({
         bookkeeperId: bookkeeper._id,
         courseId: e.courseId,
         title: `${e.courseName} — Certificate of Completion`,
-        issueDate: new Date(),
+        issueDate: now,
         certificateID: this.newCertificateId(),
+        ...(expiryFor(now, e.validityMonths)
+          ? { expiresAt: expiryFor(now, e.validityMonths) }
+          : {}),
       });
       this.events.emit('certificate.issued', {
         userId: e.userId,
@@ -356,7 +393,41 @@ export class CertificateService {
       courseName: course?.name ?? null,
       instructor: course?.instructor ?? null,
       issueDate: certificate.issueDate,
+      expiresAt: certificate.expiresAt ?? null,
+      // "valid" means genuine; "status" says whether it is still in date.
+      status: certificateStatus(certificate.expiresAt, new Date()),
     };
+  }
+
+  /**
+   * Starts a renewal: once the renewal window is open (or the certificate has
+   * expired) the learner's progress and quiz attempts for the course are reset
+   * so they can complete it again, which renews the certificate.
+   */
+  async startRenewal(id: string, requester: { id: string; role: string }) {
+    const certificate = await this.getCertificateById(id, requester);
+    if (requester.role !== 'bookkeeper') throw new ForbiddenException();
+    if (!canRenew(certificate.expiresAt, new Date()))
+      throw new ConflictException(
+        `Renewal opens ${RENEWAL_WINDOW_DAYS} days before the certificate expires`,
+      );
+    const courseId = (
+      certificate.courseId as unknown as { _id: Types.ObjectId }
+    )._id;
+    await Promise.all([
+      this.progressModel.updateOne(
+        { userId: requester.id, courseId },
+        { $set: { completedLessonIds: [] }, $unset: { currentLessonId: '' } },
+      ),
+      this.attemptModel.deleteMany({ userId: requester.id, courseId }),
+      // Renewal needs the course to be open to the learner.
+      this.enrollmentModel.updateOne(
+        { userId: requester.id, courseId },
+        { $setOnInsert: { userId: requester.id, courseId } },
+        { upsert: true },
+      ),
+    ]);
+    return { courseId: String(courseId) };
   }
 
   /** Renders the certificate PDF on demand (no storage needed). */

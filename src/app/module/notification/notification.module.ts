@@ -22,6 +22,11 @@ import { NotificationService } from './notification.service';
 import { ReminderScheduler } from './reminder.scheduler';
 import { WorkflowListener } from './workflow.listener';
 
+import {
+  Certificate,
+  CertificateSchema,
+} from '../certificate/entities/certificate.entity';
+
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -30,6 +35,7 @@ import { WorkflowListener } from './workflow.listener';
       { name: Businesswoner.name, schema: BusinesswonerSchema },
       { name: Engagement.name, schema: EngagementSchema },
       { name: MeetingSchedule.name, schema: MeetingScheduleSchema },
+      { name: Certificate.name, schema: CertificateSchema },
     ]),
   ],
   controllers: [NotificationController],

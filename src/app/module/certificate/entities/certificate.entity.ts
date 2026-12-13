@@ -29,6 +29,18 @@ export class Certificate {
 
   @Prop({ trim: true })
   grade?: string;
+
+  /** When the certificate lapses; unset = never expires (course validityMonths = 0). */
+  @Prop({ type: Date, index: true })
+  expiresAt?: Date;
+
+  /** Last time the holder renewed by completing the course again. */
+  @Prop({ type: Date })
+  renewedAt?: Date;
+
+  /** Reminder keys already sent ("expiring", "expired"), so each is sent once. */
+  @Prop({ type: [String], default: [] })
+  remindersSent!: string[];
 }
 
 export const CertificateSchema = SchemaFactory.createForClass(Certificate);

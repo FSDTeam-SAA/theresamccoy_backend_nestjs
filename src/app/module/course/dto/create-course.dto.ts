@@ -4,10 +4,13 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 
 // export class QuizOptionDto {
@@ -152,6 +155,18 @@ export class CreateCourseDto {
     return value;
   })
   price!: number;
+
+  @ApiPropertyOptional({
+    example: 24,
+    description:
+      'Months the completion certificate stays valid (0 = never expires). Learners renew by finishing the course again.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(120)
+  validityMonths?: number;
 
   @ApiPropertyOptional({ enum: ['beginner', 'intermediate', 'advanced'] })
   @IsOptional()

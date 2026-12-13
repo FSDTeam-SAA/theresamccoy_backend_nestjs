@@ -1,16 +1,21 @@
 import { CertificateService } from './certificate.service';
 
 const make = (
-  over: { existing?: boolean; bookkeeper?: object | null } = {},
+  over: {
+    existing?: boolean | { _id: string; expiresAt?: Date };
+    bookkeeper?: object | null;
+  } = {},
 ) => {
   const created: Record<string, unknown>[] = [];
+  const existing =
+    over.existing === true ? { _id: 'x' } : over.existing || null;
   const certificateModel = {
-    exists: jest.fn().mockResolvedValue(over.existing ? { _id: 'x' } : null),
+    updateOne: jest.fn().mockResolvedValue({}),
     create: jest.fn((doc: Record<string, unknown>) => {
       created.push(doc);
       return Promise.resolve({ _id: 'cert1', ...doc });
     }),
-    findOne: jest.fn(),
+    findOne: jest.fn().mockResolvedValue(existing),
     find: jest.fn(),
   };
   const bookkeeperModel = {
@@ -24,6 +29,7 @@ const make = (
   const svc = new CertificateService(
     certificateModel as never,
     bookkeeperModel as never,
+    {} as never,
     {} as never,
     {} as never,
     {} as never,
@@ -50,6 +56,52 @@ describe('automatic certificates', () => {
     const { svc, created, events } = make({ existing: true });
     await svc.onCourseCompleted(event);
     expect(created).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('sets an expiry when the course has a validity period', async () => {
+    const { svc, created } = make();
+    await svc.onCourseCompleted({ ...event, validityMonths: 24 });
+    const expiresAt = created[0].expiresAt as Date;
+    const years = (expiresAt.getTime() - Date.now()) / (365.25 * 86_400_000);
+    expect(years).toBeGreaterThan(1.99);
+    expect(years).toBeLessThan(2.01);
+  });
+
+  it('never expires without a validity period', async () => {
+    const { svc, created } = make();
+    await svc.onCourseCompleted(event);
+    expect(created[0]).not.toHaveProperty('expiresAt');
+  });
+
+  it('renews an expired certificate when the course is completed again', async () => {
+    const { svc, certificateModel, created, events } = make({
+      existing: { _id: 'old', expiresAt: new Date(Date.now() - 86_400_000) },
+    });
+    await svc.onCourseCompleted({ ...event, validityMonths: 12 });
+    expect(created).toHaveLength(0);
+    const [filter, update] = certificateModel.updateOne.mock.calls[0] as [
+      { _id: string },
+      { $set: { renewedAt: Date; remindersSent: string[] }; expiresAt: Date },
+    ];
+    expect(filter).toEqual({ _id: 'old' });
+    expect(update.$set.remindersSent).toEqual([]);
+    expect(update.expiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(events.emit).toHaveBeenCalledWith(
+      'certificate.issued',
+      expect.objectContaining({ certificateId: 'old' }),
+    );
+  });
+
+  it('does not renew a certificate that is still comfortably valid', async () => {
+    const { svc, certificateModel, events } = make({
+      existing: {
+        _id: 'old',
+        expiresAt: new Date(Date.now() + 200 * 86_400_000),
+      },
+    });
+    await svc.onCourseCompleted({ ...event, validityMonths: 12 });
+    expect(certificateModel.updateOne).not.toHaveBeenCalled();
     expect(events.emit).not.toHaveBeenCalled();
   });
 
@@ -90,10 +142,35 @@ describe('verification and badges', () => {
       valid: true,
       holderName: 'Ada L',
       courseName: 'Payroll',
+      status: 'valid',
+      expiresAt: null,
     });
     expect(JSON.stringify(result)).not.toContain('secret@x.com');
     expect(certificateModel.findOne).toHaveBeenLastCalledWith({
       certificateID: 'TBM-2026-AAAA1111',
+    });
+  });
+
+  it('verify reports an expired certificate as genuine but out of date', async () => {
+    const { svc, certificateModel } = make();
+    certificateModel.findOne.mockReturnValueOnce({
+      populate: () => ({
+        populate: () => ({
+          lean: () =>
+            Promise.resolve({
+              certificateID: 'TBM-2024-AAAA1111',
+              title: 'T',
+              issueDate: new Date('2024-01-01'),
+              expiresAt: new Date('2025-01-01'),
+              bookkeeperId: { firstName: 'Ada', lastName: 'L' },
+              courseId: { name: 'Payroll' },
+            }),
+        }),
+      }),
+    });
+    expect(await svc.verify('TBM-2024-AAAA1111')).toMatchObject({
+      valid: true,
+      status: 'expired',
     });
   });
 

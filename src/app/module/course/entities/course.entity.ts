@@ -118,6 +118,10 @@ export class Course {
   @Prop({ default: 0 })
   price!: number;
 
+  /** Months a completion certificate stays valid; 0 = never expires. */
+  @Prop({ default: 0, min: 0, max: 120 })
+  validityMonths!: number;
+
   @Prop({ enum: ['beginner', 'intermediate', 'advanced'], default: 'beginner' })
   level!: string;
 

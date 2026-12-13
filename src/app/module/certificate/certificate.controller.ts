@@ -88,6 +88,21 @@ export class CertificateController {
     };
   }
 
+  @Post(':id/renew')
+  @ApiOperation({
+    summary:
+      'Start renewing an expiring or expired certificate: resets my progress and quiz attempts for its course so I can complete it again',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @HttpCode(HttpStatus.OK)
+  async renew(@Req() req: Request, @Param('id') id: string) {
+    return {
+      message: 'Renewal started',
+      data: await this.certificateService.startRenewal(id, req.user!),
+    };
+  }
+
   @Get('badges/me')
   @ApiOperation({ summary: 'My badges (derived from earned certificates)' })
   @ApiBearerAuth('access-token')

@@ -13,6 +13,8 @@ import {
 } from '../businesswoner/entities/businesswoner.entity';
 import { Engagement } from '../engagement/entities/engagement.entity';
 import { MeetingSchedule } from '../meeting-schedule/entities/meeting-schedule.entity';
+import { Certificate } from '../certificate/entities/certificate.entity';
+import { REMINDER_DAYS_BEFORE } from '../certificate/certificate-validity';
 import { NotificationService } from './notification.service';
 import { LINKS } from './workflow.listener';
 
@@ -48,6 +50,8 @@ export class ReminderScheduler {
     private readonly bookkeepers: Model<BookkeeperDocument>,
     @InjectModel(Businesswoner.name)
     private readonly businesses: Model<BusinesswonerDocument>,
+    @InjectModel(Certificate.name)
+    private readonly certificates: Model<Certificate>,
   ) {}
 
   @Cron(CronExpression.EVERY_HOUR, { name: 'workflow-reminders' })
@@ -62,6 +66,7 @@ export class ReminderScheduler {
       this.meetingReminders(now),
       this.signatureReminders(now),
       this.paymentReminders(now),
+      this.certificateReminders(now),
     ]);
     const sent = counts.reduce((a, b) => a + b, 0);
     if (sent) this.logger.log(`Sent ${sent} workflow reminder(s)`);
@@ -79,6 +84,57 @@ export class ReminderScheduler {
       { $addToSet: { remindersSent: key } },
       { new: true },
     );
+  }
+
+  /** One reminder 30 days before a certificate expires, and one when it has. */
+  async certificateReminders(now: Date) {
+    const soon = new Date(now.getTime() + REMINDER_DAYS_BEFORE * 86_400_000);
+    const rules = [
+      {
+        key: 'expiring',
+        due: { $gt: now, $lte: soon },
+        title: (course: string) => `Your ${course} certificate expires soon`,
+        body: 'Complete the course again to renew it and keep your credential current.',
+      },
+      {
+        key: 'expired',
+        due: { $lte: now },
+        title: (course: string) => `Your ${course} certificate has expired`,
+        body: 'Complete the course again to renew it.',
+      },
+    ] as const;
+    let sent = 0;
+    for (const rule of rules) {
+      const due = await this.certificates
+        .find({ expiresAt: rule.due, remindersSent: { $ne: rule.key } })
+        .populate('bookkeeperId', 'userId')
+        .populate('courseId', 'name')
+        .limit(200)
+        .lean();
+      for (const certificate of due) {
+        if (!(await this.claim(this.certificates, certificate._id, rule.key)))
+          continue;
+        const userId = (
+          certificate.bookkeeperId as unknown as { userId?: unknown }
+        )?.userId;
+        const course =
+          (certificate.courseId as unknown as { name?: string })?.name ??
+          'course';
+        await this.notifications.notify(
+          [userId as string],
+          {
+            type: 'certificate.expiring',
+            title: rule.title(course),
+            body: rule.body,
+            link: LINKS.bookkeeper.certificates,
+            data: { certificateId: String(certificate._id), kind: rule.key },
+          },
+          { email: true },
+        );
+        sent++;
+      }
+    }
+    return sent;
   }
 
   private async meetingReminders(now: Date) {

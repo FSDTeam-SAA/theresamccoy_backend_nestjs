@@ -88,6 +88,8 @@ export interface DomainEventMap {
     userId: string;
     courseId: string;
     courseName: string;
+    /** Months certificates for this course stay valid; 0 or unset = never expire. */
+    validityMonths?: number;
   };
   'certificate.issued': {
     userId: string;
