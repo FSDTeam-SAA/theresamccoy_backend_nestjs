@@ -32,6 +32,8 @@ import {
   MentoringSessionSchema,
 } from '../mentoring/entities/mentoring-session.entity';
 
+import { Review, ReviewSchema } from '../review/entities/review.entity';
+
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -42,6 +44,7 @@ import {
       { name: MeetingSchedule.name, schema: MeetingScheduleSchema },
       { name: Certificate.name, schema: CertificateSchema },
       { name: MentoringSession.name, schema: MentoringSessionSchema },
+      { name: Review.name, schema: ReviewSchema },
     ]),
   ],
   controllers: [NotificationController],

@@ -1,6 +1,22 @@
 import { Types } from 'mongoose';
 import { ReminderScheduler } from './reminder.scheduler';
 
+/** Settings stub returning the defaults, overridable per test. */
+const settingsFake = (over: Record<string, number> = {}) => ({
+  get: jest.fn((key: string) =>
+    Promise.resolve(
+      {
+        reminderCertificateDays: 30,
+        reminderMentoringHours: 24,
+        reminderSignatureHours: 48,
+        reminderPaymentHours: 48,
+        reminderReviewDue: 1,
+        ...over,
+      }[key] ?? 0,
+    ),
+  ),
+});
+
 const now = new Date('2026-12-13T00:00:00Z');
 const userId = new Types.ObjectId();
 
@@ -38,6 +54,8 @@ function build(
     {} as never,
     certificates as never,
     {} as never,
+    {} as never,
+    settingsFake() as never,
   );
   return { scheduler, certificates, notifications, queries };
 }
@@ -125,6 +143,8 @@ describe('mentoring reminders', () => {
       {} as never,
       {} as never,
       mentoring as never,
+      {} as never,
+      settingsFake() as never,
     );
     return { scheduler, mentoring, notifications };
   }

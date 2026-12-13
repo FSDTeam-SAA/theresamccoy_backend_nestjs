@@ -16,7 +16,10 @@ import { MeetingSchedule } from '../meeting-schedule/entities/meeting-schedule.e
 import { Certificate } from '../certificate/entities/certificate.entity';
 import { MentoringSession } from '../mentoring/entities/mentoring-session.entity';
 import { reminderWindow } from '../mentoring/mentoring-rules';
-import { REMINDER_DAYS_BEFORE } from '../certificate/certificate-validity';
+import { Review } from '../review/entities/review.entity';
+import { REVIEW_CYCLES } from '../review/dto/review.dto';
+import { cycleOpen } from '../review/review.service';
+import { SettingsService } from '../settings/settings.service';
 import { NotificationService } from './notification.service';
 import { LINKS } from './workflow.listener';
 
@@ -56,6 +59,8 @@ export class ReminderScheduler {
     private readonly certificates: Model<Certificate>,
     @InjectModel(MentoringSession.name)
     private readonly mentoring: Model<MentoringSession>,
+    @InjectModel(Review.name) private readonly reviews: Model<Review>,
+    private readonly settings: SettingsService,
   ) {}
 
   @Cron(CronExpression.EVERY_HOUR, { name: 'workflow-reminders' })
@@ -72,6 +77,7 @@ export class ReminderScheduler {
       this.paymentReminders(now),
       this.certificateReminders(now),
       this.mentoringReminders(now),
+      this.reviewReminders(now),
     ]);
     const sent = counts.reduce((a, b) => a + b, 0);
     if (sent) this.logger.log(`Sent ${sent} workflow reminder(s)`);
@@ -91,9 +97,65 @@ export class ReminderScheduler {
     );
   }
 
+  /**
+   * Reminds each party once when a 30-day, 90-day or final review opens and
+   * they have not submitted it. Switched by the reminderReviewDue setting.
+   */
+  async reviewReminders(now: Date) {
+    if (!(await this.settings.get('reminderReviewDue'))) return 0;
+    const engagements = await this.engagements
+      .find({
+        status: { $in: ['active', 'completed'] },
+        paidAt: { $exists: true },
+      })
+      .select(
+        '_id businessId bookkeeperId projectTitle status paidAt remindersSent',
+      )
+      .sort({ updatedAt: -1 })
+      .limit(500)
+      .lean();
+    let sent = 0;
+    for (const eng of engagements) {
+      for (const cycle of REVIEW_CYCLES) {
+        if (!cycleOpen(cycle, eng, now.getTime()).open) continue;
+        const parties = [
+          { id: eng.bookkeeperId, link: LINKS.bookkeeper.reviews },
+          { id: eng.businessId, link: LINKS.business.reviews },
+        ];
+        for (const party of parties) {
+          const key = `review:${cycle}:${String(party.id)}`;
+          if (eng.remindersSent?.includes(key)) continue;
+          if (!(await this.claim(this.engagements, eng._id, key))) continue;
+          // Already reviewed: the claim above just stops us checking again.
+          const done = await this.reviews.exists({
+            engagementId: eng._id,
+            reviewerId: party.id,
+            cycle,
+          });
+          if (done) continue;
+          await this.notifications.notify(
+            [party.id],
+            {
+              type: 'review.due',
+              title: `Your ${cycle.replace('_', '-')} review is ready`,
+              body: eng.projectTitle,
+              link: party.link,
+              data: { engagementId: String(eng._id), cycle },
+            },
+            { email: true },
+          );
+          sent++;
+        }
+      }
+    }
+    return sent;
+  }
+
   /** One reminder to each learner whose booked mentoring session starts within 24 hours. */
   async mentoringReminders(now: Date) {
-    const { from, to } = reminderWindow(now);
+    const hours = await this.settings.get('reminderMentoringHours');
+    if (!hours) return 0;
+    const { from, to } = reminderWindow(now, hours);
     const due = await this.mentoring
       .find({
         status: 'booked',
@@ -128,7 +190,9 @@ export class ReminderScheduler {
 
   /** One reminder 30 days before a certificate expires, and one when it has. */
   async certificateReminders(now: Date) {
-    const soon = new Date(now.getTime() + REMINDER_DAYS_BEFORE * 86_400_000);
+    const days = await this.settings.get('reminderCertificateDays');
+    if (!days) return 0;
+    const soon = new Date(now.getTime() + days * 86_400_000);
     const rules = [
       {
         key: 'expiring',
@@ -247,7 +311,9 @@ export class ReminderScheduler {
   /** Nudges whoever must sign next when a contract has waited ≥ 48 h. */
   private async signatureReminders(now: Date) {
     let sent = 0;
-    const cutoff = new Date(now.getTime() - STALE_AFTER_MS);
+    const hours = await this.settings.get('reminderSignatureHours');
+    if (!hours) return 0;
+    const cutoff = new Date(now.getTime() - hours * HOUR);
     const pending = await this.engagements
       .find({
         status: { $in: ['contacted', 'bookkeeper_signed'] },
@@ -286,7 +352,9 @@ export class ReminderScheduler {
   /** Nudges the business when the platform fee is unpaid ≥ 48 h after signing. */
   private async paymentReminders(now: Date) {
     let sent = 0;
-    const cutoff = new Date(now.getTime() - STALE_AFTER_MS);
+    const hours = await this.settings.get('reminderPaymentHours');
+    if (!hours) return 0;
+    const cutoff = new Date(now.getTime() - hours * HOUR);
     const unpaid = await this.engagements
       .find({
         status: 'awaiting_payment',

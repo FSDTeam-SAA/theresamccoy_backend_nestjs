@@ -88,6 +88,60 @@ export const SETTING_DEFINITIONS = [
     max: 168,
     unit: 'hours',
   },
+  {
+    key: 'reminderSignatureHours',
+    label: 'Reminder: unsigned contract',
+    description:
+      'Hours a contract may wait for a signature before the signer is reminded. 0 turns this reminder off.',
+    type: 'number',
+    default: 48,
+    min: 0,
+    max: 720,
+    unit: 'hours',
+  },
+  {
+    key: 'reminderPaymentHours',
+    label: 'Reminder: unpaid platform fee',
+    description:
+      'Hours after the business signs before it is reminded to pay the platform fee. 0 turns this reminder off.',
+    type: 'number',
+    default: 48,
+    min: 0,
+    max: 720,
+    unit: 'hours',
+  },
+  {
+    key: 'reminderReviewDue',
+    label: 'Reminder: 30/90-day and final reviews',
+    description:
+      'Remind both parties when a performance review opens and they have not submitted it. 1 = on, 0 = off.',
+    type: 'number',
+    default: 1,
+    min: 0,
+    max: 1,
+  },
+  {
+    key: 'reminderCertificateDays',
+    label: 'Reminder: certificate expiry',
+    description:
+      'Days before a certificate expires that the holder is reminded (and told when it has expired). 0 turns these reminders off.',
+    type: 'number',
+    default: 30,
+    min: 0,
+    max: 365,
+    unit: 'days',
+  },
+  {
+    key: 'reminderMentoringHours',
+    label: 'Reminder: mentoring session',
+    description:
+      'Hours before a booked mentoring session that the bookkeeper is reminded. 0 turns this reminder off.',
+    type: 'number',
+    default: 24,
+    min: 0,
+    max: 168,
+    unit: 'hours',
+  },
 ] as const satisfies readonly SettingDefinition[];
 
 export type SettingKey = (typeof SETTING_DEFINITIONS)[number]['key'];
