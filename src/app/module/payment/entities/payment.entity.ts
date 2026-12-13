@@ -30,6 +30,10 @@ export class Payment {
 
   @Prop()
   stripePaymentIntentId!: string;
+
+  /** When a subscription purchase lapses; unset for one-off plans and other payment types. */
+  @Prop({ type: Date, index: true })
+  expiresAt?: Date;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);

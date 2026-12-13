@@ -1,5 +1,7 @@
 import { EngagementService } from '../engagement/engagement.service';
 import { CoursePaymentService } from '../course/course-payment.service';
+import { DomainEvents } from '../../events/domain-events';
+import { subscriptionExpiry } from '../payment/subscription-rules';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import config from 'src/app/config';
@@ -21,6 +23,7 @@ export class WebhookService {
   constructor(
     private readonly engagements: EngagementService,
     private readonly coursePayments: CoursePaymentService,
+    private readonly events: DomainEvents,
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
 
@@ -62,6 +65,14 @@ export class WebhookService {
 
         case 'payment_intent.payment_failed':
           await this.handlePaymentIntentFailed(event, res);
+          break;
+
+        case 'charge.refunded':
+          await this.handleChargeRefunded(event, res);
+          break;
+
+        case 'charge.dispute.created':
+          await this.handleDisputeCreated(event, res);
           break;
 
         default:
@@ -118,9 +129,17 @@ export class WebhookService {
         { _id: plan._id },
         { $addToSet: { user: payment.user } },
       );
+      // A repeated webhook must not push the expiry out again.
       await this.paymentModel.updateOne(
-        { _id: payment._id },
-        { $set: { status: 'completed' } },
+        { _id: payment._id, status: { $ne: 'completed' } },
+        {
+          $set: {
+            status: 'completed',
+            ...(subscriptionExpiry(new Date(), plan.durationDays)
+              ? { expiresAt: subscriptionExpiry(new Date(), plan.durationDays) }
+              : {}),
+          },
+        },
       );
 
       return res.json({
@@ -131,6 +150,53 @@ export class WebhookService {
       });
     }
 
+    return res.json({ received: true });
+  }
+
+  // ── charge.refunded ────────────────────────────────────────────────────────
+  /**
+   * Keeps our records in step with refunds made in Stripe. Only a full refund
+   * changes anything; partial refunds are left for an admin to judge.
+   */
+  private async handleChargeRefunded(event: Stripe.Event, res: Response) {
+    const charge = event.data.object as Stripe.Charge;
+    const intentId =
+      typeof charge.payment_intent === 'string'
+        ? charge.payment_intent
+        : charge.payment_intent?.id;
+    if (!intentId || !charge.refunded) return res.json({ received: true });
+
+    await this.paymentModel.updateMany(
+      { stripePaymentIntentId: intentId, status: 'completed' },
+      { $set: { status: 'refunded' } },
+    );
+    const engagementId = await this.engagements.syncRefund(intentId);
+    if (engagementId)
+      this.events.emit('payment.refunded', {
+        paymentIntentId: intentId,
+        engagementId,
+      });
+    return res.json({ received: true });
+  }
+
+  // ── charge.dispute.created ─────────────────────────────────────────────────
+  /** A cardholder disputed a charge: tell the admins now, the response deadline is short. */
+  private async handleDisputeCreated(event: Stripe.Event, res: Response) {
+    const dispute = event.data.object as Stripe.Dispute;
+    const intentId =
+      typeof dispute.payment_intent === 'string'
+        ? dispute.payment_intent
+        : dispute.payment_intent?.id;
+    const engagementId = intentId
+      ? await this.engagements.idByPaymentIntent(intentId)
+      : null;
+    this.events.emit('payment.disputed', {
+      stripeDisputeId: dispute.id,
+      paymentIntentId: intentId,
+      amountCents: dispute.amount,
+      reason: dispute.reason,
+      engagementId: engagementId ?? undefined,
+    });
     return res.json({ received: true });
   }
 

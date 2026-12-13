@@ -322,6 +322,29 @@ export class EngagementService {
     };
   }
 
+  /**
+   * A platform-fee payment was refunded in Stripe (dashboard, dispute flow…).
+   * Idempotent: only a paid engagement changes, so the refund started by our own
+   * dispute resolution (which already sets this) is not applied twice.
+   */
+  async syncRefund(paymentIntentId: string) {
+    const result = await this.engagements.findOneAndUpdate(
+      { stripePaymentIntentId: paymentIntentId, paymentStatus: 'paid' },
+      { $set: { paymentStatus: 'refunded' } },
+      { new: true },
+    );
+    return result ? String(result._id) : null;
+  }
+
+  /** Engagement whose platform fee was paid with this intent, if any. */
+  async idByPaymentIntent(paymentIntentId: string) {
+    const found = await this.engagements
+      .findOne({ stripePaymentIntentId: paymentIntentId })
+      .select('_id')
+      .lean();
+    return found ? String(found._id) : null;
+  }
+
   async confirmPayment(intent: Stripe.PaymentIntent) {
     const id = intent.metadata.engagementId;
     if (!id || !Types.ObjectId.isValid(id))

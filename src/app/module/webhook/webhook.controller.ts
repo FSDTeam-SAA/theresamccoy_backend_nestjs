@@ -32,6 +32,6 @@ export class WebhookController {
       throw new BadRequestException(
         'Raw body and Stripe signature are required',
       );
-    return this.webhookService.handleWebhook(req.rawBody!, sig, res);
+    return this.webhookService.handleWebhook(req.rawBody, sig, res);
   }
 }

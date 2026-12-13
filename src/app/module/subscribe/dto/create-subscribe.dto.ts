@@ -1,6 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsNumber, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class CreateSubscribeDto {
   @ApiPropertyOptional({ example: '' })
@@ -19,4 +27,17 @@ export class CreateSubscribeDto {
   @IsString({ each: true })
   @IsOptional()
   features?: string[];
+
+  @ApiPropertyOptional({
+    example: 30,
+    type: Number,
+    description:
+      'Days a purchase stays active; 0 (default) means it never lapses',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  @IsOptional()
+  durationDays?: number;
 }

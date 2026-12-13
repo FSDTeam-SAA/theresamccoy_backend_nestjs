@@ -49,10 +49,15 @@ export class PaymentService {
     if (!plan) throw new HttpException('Subscription plan not found', 404);
 
     // 3. Block if already completed
+    // A lapsed purchase may be bought again; an active one may not.
     const existingCompleted = await this.paymentModel.findOne({
       user: user._id,
       subscribe: plan._id,
       status: 'completed',
+      $or: [
+        { expiresAt: { $exists: false } },
+        { expiresAt: { $gt: new Date() } },
+      ],
     });
     if (existingCompleted) {
       throw new HttpException('You already have this subscription', 400);
@@ -118,6 +123,36 @@ export class PaymentService {
       paymentIntentId: paymentIntent.id,
       amount: plan.price,
     };
+  }
+
+  /** The caller's subscriptions that are still in date. */
+  async myActive(userId: string) {
+    const now = new Date();
+    return this.paymentModel
+      .find({
+        user: userId,
+        paymentType: 'subscription',
+        status: 'completed',
+        $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
+      })
+      .populate('subscribe', 'planName price features durationDays')
+      .sort({ createdAt: -1 })
+      .limit(50);
+  }
+
+  /** Admin: everyone currently subscribed, soonest to lapse first. */
+  async activeSubscribers() {
+    const now = new Date();
+    return this.paymentModel
+      .find({
+        paymentType: 'subscription',
+        status: 'completed',
+        $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }],
+      })
+      .populate('user', 'firstName lastName email role')
+      .populate('subscribe', 'planName price durationDays')
+      .sort({ expiresAt: 1, createdAt: -1 })
+      .limit(500);
   }
 
   async getAllPayment(params: IFilterParams, options: IOptions) {

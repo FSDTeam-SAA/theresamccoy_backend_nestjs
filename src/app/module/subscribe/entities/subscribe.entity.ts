@@ -14,6 +14,10 @@ export class Subscribe {
   @Prop()
   features!: [string];
 
+  /** Days a purchase stays active; 0 = one-off, never lapses. */
+  @Prop({ default: 0, min: 0, max: 3650 })
+  durationDays!: number;
+
   @Prop({ type: [mongoose.Schema.Types.ObjectId], ref: 'User' })
   user!: Types.ObjectId[];
 }

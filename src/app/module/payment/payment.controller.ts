@@ -109,6 +109,28 @@ export class PaymentController {
     };
   }
 
+  @Get('me/active')
+  @ApiOperation({ summary: 'My subscriptions that are still active' })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('business', 'bookkeeper'))
+  async myActive(@Req() req: Request) {
+    return {
+      message: 'Active subscriptions retrieved',
+      data: await this.paymentService.myActive(req.user!.id),
+    };
+  }
+
+  @Get('active')
+  @ApiOperation({ summary: 'Admin: all active subscribers' })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('admin'))
+  async activeSubscribers() {
+    return {
+      message: 'Active subscribers retrieved',
+      data: await this.paymentService.activeSubscribers(),
+    };
+  }
+
   @Get('me/history')
   @ApiBearerAuth('access-token')
   @UseGuards(AuthGuard('business', 'bookkeeper'))

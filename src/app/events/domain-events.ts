@@ -91,6 +91,18 @@ export interface DomainEventMap {
     /** Months certificates for this course stay valid; 0 or unset = never expire. */
     validityMonths?: number;
   };
+  /** A card dispute (chargeback) was opened in Stripe. */
+  'payment.disputed': {
+    stripeDisputeId: string;
+    paymentIntentId?: string;
+    amountCents: number;
+    reason: string;
+    engagementId?: string;
+  };
+  'payment.refunded': {
+    paymentIntentId: string;
+    engagementId?: string;
+  };
   'mentoring.booked': {
     sessionId: string;
     userId: string;

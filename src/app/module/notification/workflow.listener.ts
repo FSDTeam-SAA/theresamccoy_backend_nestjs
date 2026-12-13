@@ -53,6 +53,7 @@ export const LINKS = {
     engagement: (id: string) => `/engagements/${id}`,
     disputes: '/disputes',
     mentoring: '/mentoring',
+    payments: '/payments',
     support: '/support',
   },
 } as const;
@@ -192,6 +193,24 @@ export class WorkflowListener {
             ? 'Your business is approved — view your bookkeeper matches'
             : 'Your business application was not approved',
           link: approved ? LINKS.business.matches : LINKS.business.profile,
+        },
+        { email: true },
+      ),
+    );
+  }
+
+  @OnEvent('payment.disputed', { async: true })
+  onPaymentDisputed(e: DomainEventMap['payment.disputed']) {
+    return this.safely('payment.disputed', () =>
+      this.notifications.notifyAdmins(
+        {
+          type: 'payment.disputed',
+          title: 'A card payment was disputed in Stripe',
+          body: `${(e.amountCents / 100).toFixed(2)} USD, reason: ${e.reason}. Respond in the Stripe dashboard before the deadline.`,
+          link: e.engagementId
+            ? LINKS.admin.engagement(e.engagementId)
+            : LINKS.admin.payments,
+          data: { stripeDisputeId: e.stripeDisputeId },
         },
         { email: true },
       ),
