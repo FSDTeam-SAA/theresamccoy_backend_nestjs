@@ -74,6 +74,32 @@ export default {
     secretKey: process.env.STRIPE_SECRET_KEY,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   },
+  // ADR-0004: DocuSign embedded signing. Off unless DOCUSIGN_ENABLED=true AND
+  // every credential below is set; otherwise contracts use the typed signature.
+  docusign: {
+    enabled: process.env.DOCUSIGN_ENABLED === 'true',
+    integrationKey: process.env.DOCUSIGN_INTEGRATION_KEY || '',
+    userId: process.env.DOCUSIGN_USER_ID || '',
+    accountId: process.env.DOCUSIGN_ACCOUNT_ID || '',
+    // RSA private key (PEM). Newlines may be written as \n in the env file.
+    privateKey: (process.env.DOCUSIGN_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+    // account-d.docusign.com = developer sandbox, account.docusign.com = production.
+    authServer: process.env.DOCUSIGN_AUTH_SERVER || 'account-d.docusign.com',
+    // https://demo.docusign.net/restapi (sandbox) or the account's production base URI.
+    basePath: (
+      process.env.DOCUSIGN_BASE_PATH || 'https://demo.docusign.net/restapi'
+    ).replace(/\/+$/, ''),
+    // Connect HMAC key and the public URL DocuSign calls (…/api/v1/docusign/connect).
+    connectHmacKey: process.env.DOCUSIGN_CONNECT_HMAC_KEY || '',
+    connectUrl: process.env.DOCUSIGN_CONNECT_URL || '',
+    // Frontend origins DocuSign returns each signer to after signing.
+    returnBookkeeperUrl: (
+      process.env.DOCUSIGN_RETURN_BOOKKEEPER_URL || 'http://localhost:3002'
+    ).replace(/\/+$/, ''),
+    returnBusinessUrl: (
+      process.env.DOCUSIGN_RETURN_BUSINESS_URL || 'http://localhost:3001'
+    ).replace(/\/+$/, ''),
+  },
   auth: {
     // Proposal addendum 03: email verification is part of the auth lifecycle.
     requireEmailVerification:

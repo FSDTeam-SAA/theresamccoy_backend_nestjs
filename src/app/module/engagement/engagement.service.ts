@@ -29,6 +29,17 @@ import {
 import { SupportService } from '../support/support.service';
 import { DomainEvents, EngagementFact, idOf } from '../../events/domain-events';
 import { SettingsService } from '../settings/settings.service';
+import { isDocusignEnabled } from '../docusign/docusign.config';
+
+export interface SignatureInfo {
+  signerName: string;
+  method: 'typed' | 'docusign';
+  ip?: string;
+  userAgent?: string;
+  /** DocuSign's own signing time. */
+  providerSignedAt?: Date;
+}
+
 export function calculateFee(projectValue: number, feePercent = 10) {
   if (
     !Number.isFinite(projectValue) ||
@@ -176,7 +187,21 @@ export class EngagementService {
       .sort({ createdAt: -1 })
       .limit(100);
   }
-  async sign(id: string, actor: JwtPayload, dto: SignEngagementDto) {
+  /** Whether contracts are signed with DocuSign (true) or a typed signature (false). */
+  signingMode() {
+    return { method: isDocusignEnabled() ? 'docusign' : 'typed' } as const;
+  }
+
+  async sign(
+    id: string,
+    actor: JwtPayload,
+    dto: SignEngagementDto,
+    meta: { ip?: string; userAgent?: string } = {},
+  ) {
+    if (isDocusignEnabled())
+      throw new ConflictException(
+        'This contract is signed electronically with DocuSign',
+      );
     const engagement = await this.findOne(id, actor);
     if (dto.accepted !== true || !dto.signature.trim())
       throw new BadRequestException(
@@ -188,19 +213,50 @@ export class EngagementService {
       actor.role === 'bookkeeper' && bookkeeperId === actor.id;
     const isBusiness = actor.role === 'business' && businessId === actor.id;
     if (!isBookkeeper && !isBusiness) throw new ForbiddenException();
+    return this.applySignature(id, isBookkeeper ? 'bookkeeper' : 'business', {
+      signerName: dto.signature.trim(),
+      method: 'typed',
+      ...meta,
+    });
+  }
+
+  /**
+   * Records one party's signature and moves the contract forward. The status
+   * condition makes it idempotent and enforces the order (bookkeeper first),
+   * so a repeated DocuSign callback cannot sign twice.
+   */
+  async applySignature(
+    id: string,
+    role: 'bookkeeper' | 'business',
+    info: SignatureInfo,
+  ) {
+    const isBookkeeper = role === 'bookkeeper';
+    const signedAt = info.providerSignedAt ?? new Date();
+    const audit = {
+      method: info.method,
+      at: new Date(),
+      ...(info.ip ? { ip: info.ip.slice(0, 64) } : {}),
+      ...(info.userAgent ? { userAgent: info.userAgent.slice(0, 300) } : {}),
+      ...(info.providerSignedAt
+        ? { providerSignedAt: info.providerSignedAt }
+        : {}),
+    };
     const result = await this.engagements.findOneAndUpdate(
       { _id: id, status: isBookkeeper ? 'contacted' : 'bookkeeper_signed' },
       {
         $set: isBookkeeper
           ? {
               status: 'bookkeeper_signed',
-              bookkeeperSignature: dto.signature.trim(),
-              bookkeeperSignedAt: new Date(),
+              bookkeeperSignature: info.signerName,
+              bookkeeperSignedAt: signedAt,
+              bookkeeperSignatureAudit: audit,
+              signingMethod: info.method,
             }
           : {
               status: 'awaiting_payment',
-              businessSignature: dto.signature.trim(),
-              businessSignedAt: new Date(),
+              businessSignature: info.signerName,
+              businessSignedAt: signedAt,
+              businessSignatureAudit: audit,
             },
       },
       { new: true },
@@ -209,7 +265,7 @@ export class EngagementService {
       throw new ConflictException('Contract cannot be signed at this stage');
     this.events.emit('engagement.signed', {
       ...this.fact(result),
-      signerRole: isBookkeeper ? 'bookkeeper' : 'business',
+      signerRole: role,
       status: result.status,
     });
     return result;

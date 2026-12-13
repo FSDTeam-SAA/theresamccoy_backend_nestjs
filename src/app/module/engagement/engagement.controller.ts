@@ -39,6 +39,15 @@ export class EngagementController {
   list(@Req() req: Request) {
     return this.service.findAll(req.user!);
   }
+  @Get('signing-mode')
+  @ApiOperation({
+    summary:
+      'How contracts are signed: "docusign" (embedded e-signature) or "typed" (typed name)',
+  })
+  @UseGuards(AuthGuard('admin', 'business', 'bookkeeper'))
+  signingMode() {
+    return this.service.signingMode();
+  }
   @Get('messages/inbox')
   @ApiOperation({
     summary: 'Get unified chat inbox threads for the Messages page',
@@ -109,7 +118,10 @@ export class EngagementController {
     @Req() req: Request,
     @Body() dto: SignEngagementDto,
   ) {
-    return this.service.sign(id, req.user!, dto);
+    return this.service.sign(id, req.user!, dto, {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
   }
   @Post(':id/payment')
   @UseGuards(AuthGuard('business'))

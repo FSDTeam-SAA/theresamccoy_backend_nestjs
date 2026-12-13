@@ -2,6 +2,15 @@ import { Schema as MongooseSchema } from 'mongoose';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 export type EngagementDocument = HydratedDocument<Engagement>;
+
+export interface SignatureAudit {
+  method: 'typed' | 'docusign';
+  at: Date;
+  ip?: string;
+  userAgent?: string;
+  /** DocuSign's own signing time, when it differs from `at`. */
+  providerSignedAt?: Date;
+}
 @Schema({ timestamps: true })
 export class Engagement {
   @Prop({
@@ -82,6 +91,25 @@ export class Engagement {
 
   @Prop({ type: Date })
   businessSignedAt?: Date;
+
+  /** How the contract was signed; set when the first party signs. */
+  @Prop({ type: String, enum: ['typed', 'docusign'] })
+  signingMethod?: 'typed' | 'docusign';
+
+  /** IP address, browser and time of each signature (audit trail). */
+  @Prop({ type: Object })
+  bookkeeperSignatureAudit?: SignatureAudit;
+
+  @Prop({ type: Object })
+  businessSignatureAudit?: SignatureAudit;
+
+  /** DocuSign envelope for this contract; one per engagement. */
+  @Prop({ type: String, unique: true, sparse: true })
+  docusignEnvelopeId?: string;
+
+  /** Vault documents holding the signed contract and DocuSign's certificate. */
+  @Prop({ type: [String], default: [] })
+  signedDocumentIds!: string[];
 
   @Prop({ type: Date })
   paidAt?: Date;
