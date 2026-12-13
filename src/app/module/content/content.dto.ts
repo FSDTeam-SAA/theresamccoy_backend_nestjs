@@ -35,10 +35,13 @@ class ContentSectionDto {
   @Matches(/^[a-z][a-z0-9-]{0,59}$/)
   key!: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(300) title!: string;
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      'Markdown. Long enough for legal pages (privacy, terms) kept in one section.',
+  })
   @IsOptional()
   @IsString()
-  @MaxLength(10000)
+  @MaxLength(50000)
   description?: string;
   @ApiPropertyOptional()
   @IsOptional()
