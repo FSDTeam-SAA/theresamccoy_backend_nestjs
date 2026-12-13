@@ -16,17 +16,21 @@ describe('quiz scoring and training progression', () => {
     ],
   };
   const lessonId = String(course.modules[0].lessons[0]._id);
-  const create = jest.fn(async (value) => value);
-  const exists = jest.fn(async () => null);
+  const create = jest.fn((value: Record<string, unknown>) =>
+    Promise.resolve({ ...value, toObject: () => value }),
+  );
+  const exists = jest.fn(() => Promise.resolve(null));
   const service = new CourseService(
     { create, exists } as unknown as Model<any>,
-    { findById: jest.fn(async () => course) } as unknown as Model<any>,
+    {
+      findById: jest.fn(() => Promise.resolve(course)),
+    } as unknown as Model<any>,
     {} as Model<any>,
-    { findOne: jest.fn(async () => ({})) } as unknown as Model<any>,
+    { findOne: jest.fn(() => Promise.resolve({})) } as unknown as Model<any>,
     {} as Model<any>,
     {} as Model<any>,
     { emit: jest.fn() } as never,
-    { get: jest.fn(async () => 80) } as never,
+    { get: jest.fn(() => Promise.resolve(80)) } as never,
   );
   beforeEach(() => jest.clearAllMocks());
   it('scores answers on the server and returns no answer key', async () => {
@@ -39,13 +43,18 @@ describe('quiz scoring and training progression', () => {
       correctAnswers: 1,
     });
     expect(result).not.toHaveProperty('answers');
+    expect(result.results).toEqual([
+      { quizId: String(quizId), correct: true, correctAnswer: 'correct' },
+    ]);
   });
-  it('records failed attempts', async () => {
-    await expect(
-      service.submitQuiz('user', 'course', lessonId, {
-        answers: [{ quizId: String(quizId), answer: 'wrong' }],
-      }),
-    ).resolves.toMatchObject({ score: 0, passed: false });
+  it('records failed attempts and marks answers without revealing the key', async () => {
+    const result = await service.submitQuiz('user', 'course', lessonId, {
+      answers: [{ quizId: String(quizId), answer: 'wrong' }],
+    });
+    expect(result).toMatchObject({ score: 0, passed: false });
+    expect(result.results).toEqual([
+      { quizId: String(quizId), correct: false },
+    ]);
   });
   it('rejects missing and duplicate answers', async () => {
     await expect(

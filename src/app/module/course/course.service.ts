@@ -735,19 +735,33 @@ export class CourseService {
     ) {
       throw new HttpException('Answer every quiz question exactly once', 400);
     }
-    const correctAnswers = lesson.quizzes.filter(
-      (quiz) => answers.get(String(quiz._id)) === quiz.answer,
-    ).length;
+    const marked = lesson.quizzes.map((quiz) => ({
+      quizId: String(quiz._id),
+      correct: answers.get(String(quiz._id)) === quiz.answer,
+      answer: quiz.answer,
+    }));
+    const correctAnswers = marked.filter((item) => item.correct).length;
     const score = Math.round((correctAnswers / lesson.quizzes.length) * 100);
-    return this.attempts.create({
+    const passed = score >= (await this.settings.get('quizPassThreshold'));
+    const attempt = await this.attempts.create({
       userId,
       courseId,
       lessonId,
       score,
-      passed: score >= (await this.settings.get('quizPassThreshold')),
+      passed,
       correctAnswers,
       totalQuestions: lesson.quizzes.length,
     });
+    // Instant feedback: which answers were right. The correct option is only
+    // revealed once the learner passes, so a failed attempt is not an answer key.
+    return {
+      ...attempt.toObject(),
+      results: marked.map(({ quizId, correct, answer }) => ({
+        quizId,
+        correct,
+        ...(passed ? { correctAnswer: answer } : {}),
+      })),
+    };
   }
 
   async getQuizAttempts(userId: string, courseId: string) {
