@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import type { OpenAPIObject } from '@nestjs/swagger';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import config from '../config';
+import { PAGE_SLUGS } from '../module/content/content.entity';
 import {
   swaggerOnComplete,
   swaggerRequestInterceptor,
@@ -49,7 +50,7 @@ export function createApiDocument(app: INestApplication): OpenAPIObject {
             parameter.name === 'slug'
               ? {
                   type: 'string',
-                  enum: ['home', 'about', 'training', 'apply', 'contact'],
+                  enum: [...PAGE_SLUGS],
                 }
               : objectId;
       }

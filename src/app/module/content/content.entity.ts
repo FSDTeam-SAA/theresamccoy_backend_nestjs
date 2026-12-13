@@ -8,6 +8,7 @@ export const PAGE_SLUGS = [
   'apply',
   'contact',
   'services',
+  'faq',
 ] as const;
 
 @Schema({ _id: false })
