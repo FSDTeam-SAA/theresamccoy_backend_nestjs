@@ -6,6 +6,8 @@ import {
   AiCvDocument,
   AiEvaluateAssessmentRequest,
   AiEvaluateAssessmentResponse,
+  AiMatchRankRequest,
+  AiMatchRankResponse,
   AiRefineCvRequest,
   AiRubricScoreRequest,
   AiRubricScoreResponse,
@@ -42,6 +44,19 @@ export class AiService {
     >('/api/v1/assessment/evaluate', payload);
 
     return this.unwrap<AiEvaluateAssessmentResponse>(data, 'scores');
+  }
+
+  /**
+   * Rerank pre-filtered bookkeepers for one business (ADR-0003).
+   */
+  async rankMatches(payload: AiMatchRankRequest): Promise<AiMatchRankResponse> {
+    this.logger.log(
+      `Ranking ${payload.candidates.length} candidates for business ${payload.business.business_id}`,
+    );
+    const { data } = await this.http.post<
+      AiMatchRankResponse | { data?: AiMatchRankResponse }
+    >('/api/v1/match/rank', payload);
+    return this.unwrap<AiMatchRankResponse>(data, 'results');
   }
 
   /**

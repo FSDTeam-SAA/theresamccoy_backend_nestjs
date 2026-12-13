@@ -102,5 +102,7 @@ export default {
     timeoutMs: toNumber(process.env.AI_SERVICE_TIMEOUT_MS, 45000),
     // Shared secret sent as X-Internal-Key; must equal the AI service's INTERNAL_API_KEY.
     apiKey: process.env.AI_SERVICE_API_KEY || '',
+    // ADR-0003: Claude reranks the rule-based matches. Set to "false" to use rules only.
+    matchingEnabled: process.env.AI_MATCHING_ENABLED !== 'false',
   },
 };

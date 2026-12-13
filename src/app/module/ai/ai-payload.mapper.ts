@@ -12,7 +12,7 @@ import {
 
 const IGNORED_VALUES = new Set(['none', 'no', 'n/a', 'na', 'null', '']);
 
-const SOFTWARE_LABELS: ReadonlyArray<
+export const SOFTWARE_LABELS: ReadonlyArray<
   readonly [field: keyof Bookkeeper, label: string]
 > = [
   ['quiceBooksOnline', 'QuickBooks Online'],

@@ -18,6 +18,47 @@ export interface AiQuestionAnswerItem {
   correct_option?: string;
 }
 
+/** POST /api/v1/match/rank — profile facts only, never names, contact or rates. */
+export interface AiMatchRankRequest {
+  business: {
+    business_id: string;
+    industry: string;
+    services: string[];
+    engagement_types: string[];
+    current_system: string;
+    work_arrangement: string;
+    support_type: string;
+    monthly_transaction_volume: string;
+    where_they_stand: string[];
+    notes: string;
+  };
+  candidates: {
+    candidate_id: string;
+    professional_title: string;
+    years_experience: number;
+    industries: string[];
+    skills: string[];
+    software: { name: string; level: string }[];
+    certifications: string[];
+    specialty_tracks: string[];
+    work_arrangement: string;
+    engagement_type: string;
+    rule_score: number;
+  }[];
+}
+
+export interface AiCandidateRanking {
+  candidate_id: string;
+  score: number;
+  reasons: string[];
+  skill_gaps: string[];
+}
+
+export interface AiMatchRankResponse {
+  business_id: string;
+  results: AiCandidateRanking[];
+}
+
 export interface AiRubricQuestion {
   question_id: string;
   question: string;

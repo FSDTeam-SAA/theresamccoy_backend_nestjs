@@ -9,6 +9,7 @@ import {
   BusinesswonerSchema,
 } from '../businesswoner/entities/businesswoner.entity';
 import { MatchBookkeepersService } from './match-bookkeepers.service';
+import { MatchResult, MatchResultSchema } from './entities/match-result.entity';
 import { MatchBookkeepersController } from './match-bookkeepers.controller';
 
 @Module({
@@ -16,6 +17,7 @@ import { MatchBookkeepersController } from './match-bookkeepers.controller';
     MongooseModule.forFeature([
       { name: Bookkeeper.name, schema: BookkeeperSchema },
       { name: Businesswoner.name, schema: BusinesswonerSchema },
+      { name: MatchResult.name, schema: MatchResultSchema },
     ]),
   ],
   controllers: [MatchBookkeepersController],
