@@ -139,6 +139,45 @@ export class WorkflowListener {
     );
   }
 
+  @OnEvent('business.application_submitted', { async: true })
+  onBusinessApplicationSubmitted(
+    e: DomainEventMap['business.application_submitted'],
+  ) {
+    return this.safely('business.application_submitted', () =>
+      Promise.all([
+        this.notifications.notify([e.userId], {
+          type: 'business.application_submitted',
+          title: 'Application received',
+          body: 'Our team will review your requirements and release your bookkeeper matches.',
+          link: LINKS.business.profile,
+        }),
+        this.notifications.notifyAdmins(
+          {
+            type: 'business.application_submitted',
+            title: 'New business application to review',
+            body: e.businessName,
+            link: LINKS.admin.businessOwners,
+            data: { businessId: e.businessId },
+          },
+          { email: true },
+        ),
+      ]),
+    );
+  }
+
+  @OnEvent('business.profile_changed', { async: true })
+  onBusinessProfileChanged(e: DomainEventMap['business.profile_changed']) {
+    return this.safely('business.profile_changed', () =>
+      this.notifications.notifyAdmins({
+        type: 'business.profile_changed',
+        title: 'An approved business changed its requirements',
+        body: `${e.businessName ?? 'A business'} updated: ${e.changedFields.join(', ')}`,
+        link: LINKS.admin.businessOwners,
+        data: { businessId: e.businessId },
+      }),
+    );
+  }
+
   @OnEvent('business.reviewed', { async: true })
   onBusinessReviewed(e: DomainEventMap['business.reviewed']) {
     const approved = e.status === 'approved';

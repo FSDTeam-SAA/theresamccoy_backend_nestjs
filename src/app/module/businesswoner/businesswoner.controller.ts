@@ -97,6 +97,7 @@ export class BusinesswonerController {
       'businessEmail',
       'businessPhoneNumber',
       'status',
+      'needsReview',
     ]);
     const params = pick(req.query, ['page', 'limit', 'sortBy', 'sortOrder']);
     const result = await this.businesswonerService.getAllBusinesswoner(

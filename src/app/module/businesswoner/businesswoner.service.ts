@@ -14,6 +14,37 @@ import {
   BusinesswonerStatus,
 } from './entities/businesswoner.entity';
 
+/** Answers the matcher reads; changing one after approval needs an admin look. */
+export const MATCHING_FIELDS = [
+  'industry',
+  'supportType',
+  'engagementTypes',
+  'onsiteOrVirtual',
+  'currentSystem',
+  'servicesYouAreLookingFor',
+] as const;
+
+const sameValue = (a: unknown, b: unknown) => {
+  const norm = (v: unknown) =>
+    Array.isArray(v)
+      ? JSON.stringify([...v].map(String).sort())
+      : JSON.stringify(v ?? null);
+  return norm(a) === norm(b);
+};
+
+/** Matching fields the update sets to a different value. */
+export function matchingFieldsChanged(
+  current: Partial<Record<string, unknown>>,
+  dto: Partial<Record<string, unknown>>,
+): string[] {
+  return MATCHING_FIELDS.filter(
+    (field) =>
+      field in dto &&
+      dto[field] !== undefined &&
+      !sameValue(current[field], dto[field]),
+  );
+}
+
 @Injectable()
 export class BusinesswonerService {
   constructor(
@@ -42,6 +73,11 @@ export class BusinesswonerService {
     const result = await this.businesswonerModel.create({
       ...createBusinesswonerDto,
       userId,
+    });
+    this.events.emit('business.application_submitted', {
+      businessId: String(result._id),
+      userId: String(userId),
+      businessName: result.businessName,
     });
     return result;
   }
@@ -92,9 +128,31 @@ export class BusinesswonerService {
   }
 
   async updateMyProfile(userId: string, dto: UpdateBusinesswonerDto) {
+    const current = await this.businesswonerModel.findOne({ userId }).lean();
+    if (!current)
+      throw new HttpException(
+        'Businesswoner profile not found',
+        HttpStatus.NOT_FOUND,
+      );
+
+    const changedFields =
+      current.status === BusinesswonerStatus.APPROVED
+        ? matchingFieldsChanged(
+            current as unknown as Record<string, unknown>,
+            dto as Record<string, unknown>,
+          )
+        : [];
+    const update: Record<string, unknown> = { ...dto };
+    if (changedFields.length) {
+      update.needsReview = true;
+      update.changedFields = [
+        ...new Set([...(current.changedFields ?? []), ...changedFields]),
+      ];
+    }
+
     const result = await this.businesswonerModel.findOneAndUpdate(
       { userId },
-      { $set: dto },
+      { $set: update },
       { new: true, runValidators: true },
     );
     if (!result)
@@ -102,6 +160,15 @@ export class BusinesswonerService {
         'Businesswoner profile not found',
         HttpStatus.NOT_FOUND,
       );
+
+    if (changedFields.length) {
+      this.events.emit('business.profile_changed', {
+        businessId: String(result._id),
+        userId: String(result.userId),
+        businessName: result.businessName,
+        changedFields,
+      });
+    }
     return result;
   }
 
@@ -113,6 +180,8 @@ export class BusinesswonerService {
           status: BusinesswonerStatus.APPROVED,
           approvedBy: adminId,
           approvedAt: new Date(),
+          needsReview: false,
+          changedFields: [],
         },
       },
       { new: true, runValidators: true },
@@ -137,6 +206,8 @@ export class BusinesswonerService {
           status: BusinesswonerStatus.REJECTED,
           rejectedBy: adminId,
           rejectedAt: new Date(),
+          needsReview: false,
+          changedFields: [],
         },
       },
       { new: true, runValidators: true },

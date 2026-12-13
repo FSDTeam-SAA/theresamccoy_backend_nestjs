@@ -100,6 +100,17 @@ export class Businesswoner {
   rejectedAt!: Date | null;
   @Prop({ type: Date, default: null })
   approvedAt!: Date | null;
+
+  /**
+   * Set when an approved owner changes answers the matcher uses. The owner keeps
+   * access to matches; admins see the profile in their queue until they
+   * re-approve (or reject) it.
+   */
+  @Prop({ type: Boolean, default: false, index: true })
+  needsReview!: boolean;
+
+  @Prop({ type: [String], default: [] })
+  changedFields!: string[];
 }
 
 export const BusinesswonerSchema = SchemaFactory.createForClass(Businesswoner);

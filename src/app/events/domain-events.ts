@@ -25,6 +25,18 @@ export interface DomainEventMap {
     userId: string;
     status: 'approved' | 'rejected';
   };
+  'business.application_submitted': {
+    businessId: string;
+    userId: string;
+    businessName?: string;
+  };
+  /** An approved business changed answers the matcher uses; admins re-review. */
+  'business.profile_changed': {
+    businessId: string;
+    userId: string;
+    businessName?: string;
+    changedFields: string[];
+  };
   'assessment.scored': {
     submissionId: string;
     userId: string;
