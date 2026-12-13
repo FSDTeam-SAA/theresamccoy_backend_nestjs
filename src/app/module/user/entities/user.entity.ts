@@ -39,6 +39,10 @@ export class User {
   })
   role!: string;
 
+  /** Company name given at business sign-up; pre-fills the intake form. */
+  @Prop({ trim: true, maxlength: 200 })
+  companyName?: string;
+
   @Prop()
   phoneNumber!: string;
 

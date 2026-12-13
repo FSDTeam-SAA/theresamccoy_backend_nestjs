@@ -37,6 +37,10 @@ export class AuthService {
       email: CreateAuthDto.email,
       password: CreateAuthDto.password,
       role: CreateAuthDto.role ?? 'business',
+      ...((CreateAuthDto.role ?? 'business') === 'business' &&
+      CreateAuthDto.companyName
+        ? { companyName: CreateAuthDto.companyName }
+        : {}),
       ...(config.auth.requireEmailVerification
         ? { isEmailVerified: false }
         : { isEmailVerified: true, emailVerifiedAt: new Date() }),

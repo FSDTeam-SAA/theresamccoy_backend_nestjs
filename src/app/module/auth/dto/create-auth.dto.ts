@@ -6,6 +6,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 
@@ -35,6 +36,16 @@ export class CreateAuthDto {
   @IsOptional()
   @IsEnum(['bookkeeper', 'business'])
   role: string = 'business';
+
+  @ApiPropertyOptional({
+    example: 'Acme Bakery LLC',
+    description: 'Business accounts only; pre-fills the intake form.',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  companyName?: string;
 }
 
 export class LoginAuthDto {
