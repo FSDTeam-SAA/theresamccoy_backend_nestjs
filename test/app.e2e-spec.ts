@@ -35,4 +35,11 @@ describe('AppController (e2e)', () => {
         version: '1.0.0',
       });
   });
+
+  it('/health (GET) answers 503 when MongoDB is not connected', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/health')
+      .expect(503);
+    expect(response.body).toMatchObject({ status: 'error', database: 'down' });
+  });
 });

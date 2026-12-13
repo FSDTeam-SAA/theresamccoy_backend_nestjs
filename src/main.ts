@@ -35,7 +35,7 @@ async function bootstrap() {
   });
 
   app.setGlobalPrefix('api/v1', {
-    exclude: [''],
+    exclude: ['', 'health'],
   });
 
   app.useGlobalPipes(

@@ -74,6 +74,7 @@ describe('AI payload mapper & service', () => {
         description: '',
         status: 'published' as never,
         version: 1,
+        durationMinutes: 30,
         isActive: true,
         sections: [
           {
