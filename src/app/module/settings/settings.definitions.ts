@@ -67,6 +67,27 @@ export const SETTING_DEFINITIONS = [
     min: 1,
     max: 100,
   },
+  {
+    key: 'mentoringMaxUpcoming',
+    label: 'Mentoring: upcoming sessions per bookkeeper',
+    description:
+      'How many future mentoring sessions one bookkeeper may hold at the same time.',
+    type: 'number',
+    default: 3,
+    min: 1,
+    max: 20,
+  },
+  {
+    key: 'mentoringCancelHours',
+    label: 'Mentoring: cancellation notice',
+    description:
+      'A bookkeeper can cancel a mentoring session until this many hours before it starts.',
+    type: 'number',
+    default: 24,
+    min: 0,
+    max: 168,
+    unit: 'hours',
+  },
 ] as const satisfies readonly SettingDefinition[];
 
 export type SettingKey = (typeof SETTING_DEFINITIONS)[number]['key'];

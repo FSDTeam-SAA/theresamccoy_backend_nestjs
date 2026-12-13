@@ -37,6 +37,7 @@ function build(
     {} as never,
     {} as never,
     certificates as never,
+    {} as never,
   );
   return { scheduler, certificates, notifications, queries };
 }
@@ -101,6 +102,66 @@ describe('certificate expiry reminders', () => {
     const sent = await scheduler.certificateReminders(now);
 
     expect(sent).toBe(0);
+    expect(notifications.notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('mentoring reminders', () => {
+  function buildMentoring(rows: Record<string, unknown>[], claimed = true) {
+    const mentoring = {
+      find: jest.fn(() => ({
+        limit: () => ({ lean: () => Promise.resolve(rows) }),
+      })),
+      findOneAndUpdate: jest.fn(() =>
+        Promise.resolve(claimed ? { _id: 1 } : null),
+      ),
+    };
+    const notifications = { notify: jest.fn(() => Promise.resolve([])) };
+    const scheduler = new ReminderScheduler(
+      notifications as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      mentoring as never,
+    );
+    return { scheduler, mentoring, notifications };
+  }
+
+  const session = {
+    _id: new Types.ObjectId(),
+    bookedBy: userId,
+    mentorName: 'Dana',
+    startsAt: new Date('2026-12-13T10:00:00Z'),
+  };
+
+  it('looks for booked sessions in the next 24 hours that were not reminded', async () => {
+    const { scheduler, mentoring } = buildMentoring([]);
+    await scheduler.mentoringReminders(now);
+    expect(mentoring.find).toHaveBeenCalledWith({
+      status: 'booked',
+      startsAt: { $gt: now, $lte: new Date(now.getTime() + 86_400_000) },
+      remindersSent: { $ne: 'soon' },
+    });
+  });
+
+  it('reminds the learner once', async () => {
+    const { scheduler, notifications } = buildMentoring([session]);
+    expect(await scheduler.mentoringReminders(now)).toBe(1);
+    expect(notifications.notify).toHaveBeenCalledWith(
+      [userId],
+      expect.objectContaining({
+        type: 'mentoring.reminder',
+        link: '/dashboard/mentoring',
+      }),
+      { email: true },
+    );
+  });
+
+  it('skips a reminder another run claimed', async () => {
+    const { scheduler, notifications } = buildMentoring([session], false);
+    expect(await scheduler.mentoringReminders(now)).toBe(0);
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 });

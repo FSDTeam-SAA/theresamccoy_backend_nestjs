@@ -32,6 +32,7 @@ export const LINKS = {
     support: '/dashboard/messages/support',
     reviews: '/dashboard/reviews',
     certificates: '/dashboard/certificates',
+    mentoring: '/dashboard/mentoring',
   },
   business: {
     profile: '/dashboard/profile',
@@ -51,6 +52,7 @@ export const LINKS = {
     meetings: '/meetings',
     engagement: (id: string) => `/engagements/${id}`,
     disputes: '/disputes',
+    mentoring: '/mentoring',
     support: '/support',
   },
 } as const;
@@ -193,6 +195,57 @@ export class WorkflowListener {
         },
         { email: true },
       ),
+    );
+  }
+
+  @OnEvent('mentoring.booked', { async: true })
+  onMentoringBooked(e: DomainEventMap['mentoring.booked']) {
+    return this.safely('mentoring.booked', () =>
+      Promise.all([
+        this.notifications.notify(
+          [e.userId],
+          {
+            type: 'mentoring.booked',
+            title: 'Mentoring session booked',
+            body: `With ${e.mentorName} on ${new Date(e.startsAt).toUTCString()}.`,
+            link: LINKS.bookkeeper.mentoring,
+            data: { sessionId: e.sessionId },
+          },
+          { email: true },
+        ),
+        this.notifications.notifyAdmins({
+          type: 'mentoring.booked',
+          title: 'A mentoring slot was booked',
+          body: `${e.mentorName}, ${new Date(e.startsAt).toUTCString()}`,
+          link: LINKS.admin.mentoring,
+          data: { sessionId: e.sessionId },
+        }),
+      ]),
+    );
+  }
+
+  @OnEvent('mentoring.cancelled', { async: true })
+  onMentoringCancelled(e: DomainEventMap['mentoring.cancelled']) {
+    return this.safely('mentoring.cancelled', () =>
+      e.byAdmin
+        ? this.notifications.notify(
+            [e.userId],
+            {
+              type: 'mentoring.cancelled',
+              title: 'Your mentoring session was cancelled',
+              body: `${e.mentorName}, ${new Date(e.startsAt).toUTCString()}. Please book another slot.`,
+              link: LINKS.bookkeeper.mentoring,
+              data: { sessionId: e.sessionId },
+            },
+            { email: true },
+          )
+        : this.notifications.notifyAdmins({
+            type: 'mentoring.cancelled',
+            title: 'A mentoring booking was cancelled',
+            body: `${e.mentorName}, ${new Date(e.startsAt).toUTCString()} is open again.`,
+            link: LINKS.admin.mentoring,
+            data: { sessionId: e.sessionId },
+          }),
     );
   }
 

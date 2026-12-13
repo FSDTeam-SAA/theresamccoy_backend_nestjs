@@ -91,6 +91,19 @@ export interface DomainEventMap {
     /** Months certificates for this course stay valid; 0 or unset = never expire. */
     validityMonths?: number;
   };
+  'mentoring.booked': {
+    sessionId: string;
+    userId: string;
+    mentorName: string;
+    startsAt: string;
+  };
+  'mentoring.cancelled': {
+    sessionId: string;
+    userId: string;
+    byAdmin: boolean;
+    mentorName: string;
+    startsAt: string;
+  };
   'track.completed': {
     userId: string;
     trackId: string;

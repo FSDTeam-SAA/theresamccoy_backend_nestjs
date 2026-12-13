@@ -27,6 +27,11 @@ import {
   CertificateSchema,
 } from '../certificate/entities/certificate.entity';
 
+import {
+  MentoringSession,
+  MentoringSessionSchema,
+} from '../mentoring/entities/mentoring-session.entity';
+
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -36,6 +41,7 @@ import {
       { name: Engagement.name, schema: EngagementSchema },
       { name: MeetingSchedule.name, schema: MeetingScheduleSchema },
       { name: Certificate.name, schema: CertificateSchema },
+      { name: MentoringSession.name, schema: MentoringSessionSchema },
     ]),
   ],
   controllers: [NotificationController],

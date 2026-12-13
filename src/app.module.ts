@@ -28,6 +28,7 @@ import { MatchBookkeepersModule } from './app/module/match-bookkeepers/match-boo
 import { DocusignModule } from './app/module/docusign/docusign.module';
 import { RealtimeModule } from './app/module/realtime/realtime.module';
 import { TrackModule } from './app/module/track/track.module';
+import { MentoringModule } from './app/module/mentoring/mentoring.module';
 import { RequestModule } from './app/module/request/request.module';
 import { MeetingScheduleModule } from './app/module/meeting-schedule/meeting-schedule.module';
 import { EngagementModule } from './app/module/engagement/engagement.module';
@@ -74,6 +75,7 @@ import { ShortlistModule } from './app/module/shortlist/shortlist.module';
     DocusignModule,
     RealtimeModule,
     TrackModule,
+    MentoringModule,
     RequestModule,
     MeetingScheduleModule,
     EngagementModule,

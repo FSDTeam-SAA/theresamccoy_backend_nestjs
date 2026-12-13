@@ -14,6 +14,8 @@ import {
 import { Engagement } from '../engagement/entities/engagement.entity';
 import { MeetingSchedule } from '../meeting-schedule/entities/meeting-schedule.entity';
 import { Certificate } from '../certificate/entities/certificate.entity';
+import { MentoringSession } from '../mentoring/entities/mentoring-session.entity';
+import { reminderWindow } from '../mentoring/mentoring-rules';
 import { REMINDER_DAYS_BEFORE } from '../certificate/certificate-validity';
 import { NotificationService } from './notification.service';
 import { LINKS } from './workflow.listener';
@@ -52,6 +54,8 @@ export class ReminderScheduler {
     private readonly businesses: Model<BusinesswonerDocument>,
     @InjectModel(Certificate.name)
     private readonly certificates: Model<Certificate>,
+    @InjectModel(MentoringSession.name)
+    private readonly mentoring: Model<MentoringSession>,
   ) {}
 
   @Cron(CronExpression.EVERY_HOUR, { name: 'workflow-reminders' })
@@ -67,6 +71,7 @@ export class ReminderScheduler {
       this.signatureReminders(now),
       this.paymentReminders(now),
       this.certificateReminders(now),
+      this.mentoringReminders(now),
     ]);
     const sent = counts.reduce((a, b) => a + b, 0);
     if (sent) this.logger.log(`Sent ${sent} workflow reminder(s)`);
@@ -84,6 +89,41 @@ export class ReminderScheduler {
       { $addToSet: { remindersSent: key } },
       { new: true },
     );
+  }
+
+  /** One reminder to each learner whose booked mentoring session starts within 24 hours. */
+  async mentoringReminders(now: Date) {
+    const { from, to } = reminderWindow(now);
+    const due = await this.mentoring
+      .find({
+        status: 'booked',
+        startsAt: { $gt: from, $lte: to },
+        remindersSent: { $ne: 'soon' },
+      })
+      .limit(200)
+      .lean();
+    let sent = 0;
+    for (const session of due) {
+      if (
+        !(await this.claim(this.mentoring, session._id, 'soon', {
+          status: 'booked',
+        }))
+      )
+        continue;
+      await this.notifications.notify(
+        [session.bookedBy],
+        {
+          type: 'mentoring.reminder',
+          title: 'Reminder: your mentoring session is coming up',
+          body: `With ${session.mentorName} on ${session.startsAt.toUTCString()}.`,
+          link: LINKS.bookkeeper.mentoring,
+          data: { sessionId: String(session._id) },
+        },
+        { email: true },
+      );
+      sent++;
+    }
+    return sent;
   }
 
   /** One reminder 30 days before a certificate expires, and one when it has. */
