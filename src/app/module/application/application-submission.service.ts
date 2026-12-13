@@ -404,11 +404,21 @@ export class ApplicationSubmissionService {
         'Form changed; reload and save the current form before submitting',
       );
     // After the time limit, missing answers simply score zero.
+    // The grace period only forgives late saves; once the deadline itself has
+    // passed, a submit must not be rejected for missing answers.
     const timeUp =
-      !!submission.deadlineAt &&
-      Date.now() > submission.deadlineAt.getTime() + DEADLINE_GRACE_MS;
+      !!submission.deadlineAt && Date.now() >= submission.deadlineAt.getTime();
     if (!timeUp) assertRequiredAnswers(form, submission);
-    return this.finalize(submission, form, { autoSubmitted: false });
+    const saved = await this.finalize(submission, form, {
+      autoSubmitted: false,
+    });
+    // The candidate gets the same view as GET /my: scores and feedback, but
+    // not per-question correct options or integrity events.
+    return {
+      ...saved.toObject(),
+      calculationResult: toCandidateResult(saved.calculationResult),
+      integrityEvents: undefined,
+    };
   }
 
   /**

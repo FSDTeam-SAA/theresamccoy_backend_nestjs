@@ -318,6 +318,79 @@ describe('scoring on submit', () => {
   });
 });
 
+describe('submit response and the deadline', () => {
+  const answers = [{ questionId: keyedId, value: 'contra', subAnswers: [] }];
+
+  it('returns the candidate view: no answer key, no integrity events', async () => {
+    const draft = doc({
+      answers,
+      startedAt: new Date(),
+      integrityEvents: [{ type: 'paste', at: new Date() }],
+    });
+    const { service, aiService } = setup({ draft });
+    aiService.evaluateAssessment.mockResolvedValue({
+      scores: { overall_score: 100, skill_areas: {} },
+      question_results: [{ is_correct: true, correct_option: 'Contra-equity' }],
+      skill_gaps: ['x'],
+    });
+    aiService.scoreRubric.mockResolvedValue({ results: [] });
+
+    const saved = (await service.submit(
+      userId,
+      String(draft._id),
+    )) as unknown as Record<string, unknown>;
+
+    expect(saved.calculationResult).not.toHaveProperty('question_results');
+    expect(saved.calculationResult).not.toHaveProperty('ai_errors');
+    expect(saved.calculationResult).toMatchObject({ skill_gaps: ['x'] });
+    expect(saved.integrityEvents).toBeUndefined();
+  });
+
+  it('accepts a submit right at the deadline even with required answers missing', async () => {
+    const requiredForm = {
+      ...form,
+      sections: [
+        {
+          questions: [{ ...form.sections[0].questions[0], required: true }],
+        },
+      ],
+    };
+    const draft = doc({
+      answers: [],
+      deadlineAt: new Date(Date.now() - 1000),
+    });
+    const { service } = setup({ draft });
+    (
+      service as unknown as { forms: { getPublishedForm: jest.Mock } }
+    ).forms.getPublishedForm.mockResolvedValue(requiredForm);
+
+    await expect(
+      service.submit(userId, String(draft._id)),
+    ).resolves.toBeDefined();
+  });
+
+  it('still enforces required answers before the deadline', async () => {
+    const requiredForm = {
+      ...form,
+      sections: [
+        { questions: [{ ...form.sections[0].questions[0], required: true }] },
+      ],
+    };
+    const draft = doc({
+      answers: [],
+      deadlineAt: new Date(Date.now() + 600_000),
+    });
+    const { service } = setup({ draft });
+    (
+      service as unknown as { forms: { getPublishedForm: jest.Mock } }
+    ).forms.getPublishedForm.mockResolvedValue(requiredForm);
+
+    await expect(service.submit(userId, String(draft._id))).rejects.toThrow(
+      'Required answer missing',
+    );
+  });
+});
+
 describe('toCandidateResult', () => {
   it('drops per-question correct options', () => {
     const result = toCandidateResult({
