@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
 } from 'class-validator';
 
 // export class QuizOptionDto {
@@ -262,6 +263,35 @@ export class AddLessonDto {
   @IsOptional()
   @IsDateString()
   assignmentDueDate?: string;
+
+  @ApiPropertyOptional({
+    description: 'Lesson text in Markdown (headings, lists, links, bold…)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50000)
+  body?: string;
+
+  @ApiPropertyOptional({
+    example: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    description:
+      'YouTube or Vimeo link, played in the lesson. Send an empty string to remove it.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  videoUrl?: string;
+
+  @ApiPropertyOptional({
+    example:
+      '[{"name":"Chart of accounts template","url":"https://example.com/coa.xlsx"}]',
+    description:
+      'JSON array (≤ 20) of {name, url} with https URLs, shown as lesson downloads.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10000)
+  resources?: string;
 }
 
 export class AddQuizDto {

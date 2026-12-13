@@ -54,6 +54,18 @@ export class Lesson {
   @Prop()
   video?: string;
 
+  /** Lesson text in Markdown (rendered with a safe renderer by the apps). */
+  @Prop({ maxlength: 50000 })
+  body?: string;
+
+  /** External video link the admin pasted (YouTube/Vimeo). */
+  @Prop()
+  videoUrl?: string;
+
+  /** Embed URL derived from videoUrl on an allow-listed host; what players iframe. */
+  @Prop()
+  videoEmbedUrl?: string;
+
   @Prop()
   resource?: string;
 
@@ -138,6 +150,8 @@ export class CourseEnrollment {
 
 export const CourseEnrollmentSchema =
   SchemaFactory.createForClass(CourseEnrollment);
+// One enrolment per learner and course; also makes webhook upserts race-safe.
+CourseEnrollmentSchema.index({ userId: 1, courseId: 1 }, { unique: true });
 CourseEnrollmentSchema.index({ userId: 1, courseId: 1 }, { unique: true });
 
 @Schema({ timestamps: true })
