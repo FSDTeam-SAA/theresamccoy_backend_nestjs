@@ -27,7 +27,53 @@ export const REPORTS = [
   'revenue',
   'training',
   'assessments',
+  'fees',
 ] as const;
+
+export interface FeeFilters {
+  /** ISO date; engagements signed on or after it. */
+  from?: string;
+  /** ISO date; engagements signed before it. */
+  to?: string;
+  paymentStatus?: 'unpaid' | 'paid' | 'refunded';
+}
+
+const FEE_STATUSES = ['unpaid', 'paid', 'refunded'];
+
+type PersonRef = { firstName?: string; lastName?: string } | null | undefined;
+const personName = (p: PersonRef) =>
+  `${p?.firstName ?? ''} ${p?.lastName ?? ''}`.trim();
+
+/** One ledger row per engagement: what was agreed, what the platform earned, what was returned. */
+export function feeRow(e: {
+  _id: unknown;
+  projectTitle?: string;
+  status: string;
+  paymentStatus: string;
+  projectValueCents?: number;
+  platformFeeCents?: number;
+  businessSignedAt?: Date;
+  paidAt?: Date;
+  businessId?: PersonRef;
+  bookkeeperId?: PersonRef;
+}): Row {
+  const value = e.projectValueCents ?? 0;
+  const fee = e.platformFeeCents ?? 0;
+  return {
+    engagementId: String(e._id),
+    project: e.projectTitle ?? '',
+    business: personName(e.businessId),
+    bookkeeper: personName(e.bookkeeperId),
+    status: e.status,
+    paymentStatus: e.paymentStatus,
+    projectValue: round2(value / 100),
+    platformFee: round2(fee / 100),
+    feePercent: value ? round2((fee / value) * 100) : null,
+    signedAt: e.businessSignedAt ? e.businessSignedAt.toISOString() : null,
+    paidAt: e.paidAt ? e.paidAt.toISOString() : null,
+    refundedFee: e.paymentStatus === 'refunded' ? round2(fee / 100) : 0,
+  };
+}
 export type ReportName = (typeof REPORTS)[number];
 export type Row = Record<string, string | number | null>;
 
@@ -60,8 +106,10 @@ export class AnalyticsService {
     private readonly certificates: Model<Certificate>,
   ) {}
 
-  run(name: string, year?: number): Promise<Row[]> {
+  run(name: string, year?: number, filters: FeeFilters = {}): Promise<Row[]> {
     switch (name as ReportName) {
+      case 'fees':
+        return this.fees(filters);
       case 'funnel':
         return this.funnel();
       case 'revenue':
@@ -75,6 +123,44 @@ export class AnalyticsService {
           `Unknown report. Use one of: ${REPORTS.join(', ')}`,
         );
     }
+  }
+
+  /**
+   * Commission and broker-fee ledger (proposal: "payment, commission & broker
+   * fee tracking"): every engagement with its fee, newest first, up to 1,000.
+   */
+  async fees(filters: FeeFilters = {}): Promise<Row[]> {
+    const where: Record<string, unknown> = {};
+    const dates: Record<string, Date> = {};
+    for (const [key, field] of [
+      ['from', '$gte'],
+      ['to', '$lt'],
+    ] as const) {
+      const raw = filters[key];
+      if (!raw) continue;
+      const date = new Date(raw);
+      if (Number.isNaN(date.getTime()))
+        throw new BadRequestException(`${key} must be a valid date`);
+      dates[field] = date;
+    }
+    if (Object.keys(dates).length) where.businessSignedAt = dates;
+    if (filters.paymentStatus) {
+      if (!FEE_STATUSES.includes(filters.paymentStatus))
+        throw new BadRequestException(
+          `paymentStatus must be one of ${FEE_STATUSES.join(', ')}`,
+        );
+      where.paymentStatus = filters.paymentStatus;
+    }
+    const engagements = await this.engagements
+      .find(where)
+      .populate('businessId', 'firstName lastName')
+      .populate('bookkeeperId', 'firstName lastName')
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .lean();
+    return engagements.map((e) =>
+      feeRow(e as unknown as Parameters<typeof feeRow>[0]),
+    );
   }
 
   /** Bookkeeper journey, each stage counted once per person. */

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { AnalyticsService } from './analytics.service';
+import { AnalyticsService, feeRow } from './analytics.service';
 import { toCsv } from './csv';
 
 describe('toCsv', () => {
@@ -93,5 +93,125 @@ describe('AnalyticsService', () => {
     );
     expect(() => svc.run('secrets')).toThrow(BadRequestException);
     await expect(svc.revenue(1999)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('commission ledger', () => {
+  const engagement = {
+    _id: 'e1',
+    projectTitle: 'Month-end close',
+    status: 'active',
+    paymentStatus: 'paid',
+    projectValueCents: 250000,
+    platformFeeCents: 25000,
+    businessSignedAt: new Date('2026-12-01T00:00:00Z'),
+    paidAt: new Date('2026-12-02T00:00:00Z'),
+    businessId: { firstName: 'Sarah', lastName: 'Lee' },
+    bookkeeperId: { firstName: 'Sam', lastName: 'Ng' },
+  };
+
+  it('turns an engagement into a ledger row with the fee percentage', () => {
+    expect(feeRow(engagement)).toEqual({
+      engagementId: 'e1',
+      project: 'Month-end close',
+      business: 'Sarah Lee',
+      bookkeeper: 'Sam Ng',
+      status: 'active',
+      paymentStatus: 'paid',
+      projectValue: 2500,
+      platformFee: 250,
+      feePercent: 10,
+      signedAt: '2026-12-01T00:00:00.000Z',
+      paidAt: '2026-12-02T00:00:00.000Z',
+      refundedFee: 0,
+    });
+  });
+
+  it('shows a refunded fee, and copes with missing parties and dates', () => {
+    const row = feeRow({
+      ...engagement,
+      paymentStatus: 'refunded',
+      businessId: undefined,
+      paidAt: undefined,
+      businessSignedAt: undefined,
+      projectValueCents: 0,
+      platformFeeCents: 0,
+    });
+    expect(row).toMatchObject({
+      business: '',
+      paidAt: null,
+      signedAt: null,
+      feePercent: null,
+      refundedFee: 0,
+    });
+    expect(
+      feeRow({ ...engagement, paymentStatus: 'refunded' }).refundedFee,
+    ).toBe(250);
+  });
+
+  it('rejects bad filters before touching the database', async () => {
+    const model = { find: jest.fn() };
+    const svc = new AnalyticsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      model as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    await expect(svc.fees({ from: 'yesterday-ish' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      svc.fees({ paymentStatus: 'free' as never }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(model.find).not.toHaveBeenCalled();
+  });
+
+  it('applies the date range and status filter, newest first, capped at 1,000', async () => {
+    const chain = {
+      populate: () => chain,
+      sort: jest.fn(() => chain),
+      limit: jest.fn(() => chain),
+      lean: () => Promise.resolve([engagement]),
+    };
+    const model = { find: jest.fn(() => chain) };
+    const svc = new AnalyticsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      model as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const rows = await svc.fees({
+      from: '2026-12-01',
+      to: '2027-01-01',
+      paymentStatus: 'paid',
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(model.find).toHaveBeenCalledWith({
+      businessSignedAt: {
+        $gte: new Date('2026-12-01'),
+        $lt: new Date('2027-01-01'),
+      },
+      paymentStatus: 'paid',
+    });
+    expect(chain.sort).toHaveBeenCalledWith({ createdAt: -1 });
+    expect(chain.limit).toHaveBeenCalledWith(1000);
   });
 });
