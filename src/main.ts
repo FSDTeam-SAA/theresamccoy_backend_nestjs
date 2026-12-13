@@ -7,6 +7,7 @@ import { ValidationPipe } from '@nestjs/common';
 import dotenv from 'dotenv';
 import { UtilsInterceptor } from './app/utils/utils.interceptor';
 import { GlobalExceptionFilter } from './app/middlewares/globalErrors.filter';
+import { securityHeaders } from './app/middlewares/security-headers';
 import config from './app/config';
 import { validateProductionEnvironment } from './app/config/validate-production';
 dotenv.config();
@@ -25,6 +26,8 @@ async function bootstrap() {
     app.set('trust proxy', Number.isInteger(hops) ? hops : config.trustProxy);
   }
 
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
   app.use(cookieParser());
   app.enableCors({
     origin:

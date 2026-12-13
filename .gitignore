@@ -50,8 +50,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .vercel
 
 # env files: never commit real secrets (templates are allowed)
-.env
-.env.*
 *.env.local
 !.env.example
 !example.env.local
+config.bat
