@@ -7,6 +7,8 @@ import {
   AiEvaluateAssessmentRequest,
   AiEvaluateAssessmentResponse,
   AiRefineCvRequest,
+  AiRubricScoreRequest,
+  AiRubricScoreResponse,
 } from './ai.types';
 
 @Injectable()
@@ -40,6 +42,21 @@ export class AiService {
     >('/api/v1/assessment/evaluate', payload);
 
     return this.unwrap<AiEvaluateAssessmentResponse>(data, 'scores');
+  }
+
+  /**
+   * Mark case-study / practical answers against their rubrics.
+   */
+  async scoreRubric(
+    payload: AiRubricScoreRequest,
+  ): Promise<AiRubricScoreResponse> {
+    this.logger.log(
+      `Rubric-scoring ${payload.questions.length} answers for candidate ${payload.candidate_id}`,
+    );
+    const { data } = await this.http.post<
+      AiRubricScoreResponse | { data?: AiRubricScoreResponse }
+    >('/api/v1/assessment/rubric-score', payload);
+    return this.unwrap<AiRubricScoreResponse>(data, 'results');
   }
 
   /**

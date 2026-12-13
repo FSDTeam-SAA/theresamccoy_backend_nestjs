@@ -14,6 +14,39 @@ export interface AiQuestionAnswerItem {
   question: string;
   options: string[];
   selected_option: string;
+  /** Author's answer key (one of options); when set the AI never overrides it. */
+  correct_option?: string;
+}
+
+export interface AiRubricQuestion {
+  question_id: string;
+  question: string;
+  context?: string;
+  rubric: { criterion: string; max_points: number }[];
+  answer: string;
+}
+
+export interface AiRubricScoreRequest {
+  candidate_id: string;
+  questions: AiRubricQuestion[];
+}
+
+export interface AiRubricQuestionResult {
+  question_id: string;
+  criteria: {
+    criterion: string;
+    awarded: number;
+    max_points: number;
+    rationale: string;
+  }[];
+  total_awarded: number;
+  total_max: number;
+  feedback: string;
+}
+
+export interface AiRubricScoreResponse {
+  candidate_id: string;
+  results: AiRubricQuestionResult[];
 }
 
 export interface AiEvaluateAssessmentRequest {

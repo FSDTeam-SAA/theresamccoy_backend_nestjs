@@ -4,6 +4,7 @@ import {
   buildBookkeeperAiProfilePayload,
   collectSoftwareSkills,
   parseYearsExperience,
+  toEmploymentType,
 } from './ai-payload.mapper';
 import { AiService } from './ai.service';
 
@@ -12,6 +13,13 @@ describe('AI payload mapper & service', () => {
     expect(parseYearsExperience({ yearsOfExperience: 6 })).toBe(6);
     expect(parseYearsExperience({ experience: '8+ years' })).toBe(8);
     expect(parseYearsExperience({})).toBe(0);
+  });
+
+  it('maps engagement types to the two values the AI service accepts', () => {
+    expect(toEmploymentType('Full-time')).toBe('full_time');
+    expect(toEmploymentType('Part-time')).toBe('part_time');
+    expect(toEmploymentType('Hourly')).toBe('part_time');
+    expect(toEmploymentType(undefined)).toBe('part_time');
   });
 
   it('collects non-empty software skills and deduplicates', () => {
@@ -52,6 +60,13 @@ describe('AI payload mapper & service', () => {
         calculationResult: null,
         submittedAt: null,
         adminNote: '',
+        attempt: 1,
+        startedAt: null,
+        deadlineAt: null,
+        autoSubmitted: false,
+        integrityEvents: [],
+        integrityFlagged: false,
+        scoringStatus: 'scored',
         answers: [
           {
             questionId: q1Id,
@@ -75,6 +90,8 @@ describe('AI payload mapper & service', () => {
         status: 'published' as never,
         version: 1,
         durationMinutes: 30,
+        timed: false,
+        benchmarkScore: 70,
         isActive: true,
         sections: [
           {

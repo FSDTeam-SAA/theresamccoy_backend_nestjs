@@ -153,6 +153,16 @@ export function buildQuestionAnswers(
   return items;
 }
 
+const NOT_PROVIDED = 'Not provided';
+
+/**
+ * The AI service accepts only "full_time" | "part_time"; bookkeepers pick from
+ * Hourly / Project-based / Monthly retainer / Part-time / Full-time.
+ */
+export function toEmploymentType(value?: string): 'full_time' | 'part_time' {
+  return /full/i.test(value ?? '') ? 'full_time' : 'part_time';
+}
+
 export function buildAssessmentEvaluatePayload(params: {
   userId: string;
   submission: ApplicationSubmission;
@@ -181,13 +191,19 @@ export function buildAssessmentEvaluatePayload(params: {
         'Bookkeeper',
       years_experience: parseYearsExperience(bookkeeper),
       industries_served: splitList(bookkeeper?.industryExperience),
+      // The AI service rejects blank text fields; send a neutral placeholder.
       professional_experience:
-        bookkeeper?.bookkeeperBackground || bookkeeper?.professionalBio || '',
+        bookkeeper?.bookkeeperBackground ||
+        bookkeeper?.professionalBio ||
+        NOT_PROVIDED,
       software_skills: collectSoftwareSkills(bookkeeper),
       certifications: Array.from(new Set(certList)),
-      education: bookkeeper?.education || '',
-      availability: bookkeeper?.availability || '',
-      employment_type: bookkeeper?.engagmentType || '',
+      education:
+        bookkeeper?.education ||
+        bookkeeper?.educationalQualification ||
+        NOT_PROVIDED,
+      availability: bookkeeper?.availability || NOT_PROVIDED,
+      employment_type: toEmploymentType(bookkeeper?.engagmentType),
     },
     question_answer: buildQuestionAnswers(form, submission),
   };
