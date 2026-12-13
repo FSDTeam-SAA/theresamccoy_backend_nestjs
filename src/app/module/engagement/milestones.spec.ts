@@ -30,6 +30,7 @@ const build = (status = 'active') => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
     { emit: jest.fn() } as never,
     { get: jest.fn(() => Promise.resolve(10)) } as never,
   );

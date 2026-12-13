@@ -34,6 +34,7 @@ function build(status = 'contacted') {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
     { emit } as never,
     { get: jest.fn(() => Promise.resolve(10)) } as never,
   );

@@ -29,6 +29,7 @@ import {
 import { SupportService } from '../support/support.service';
 import { DomainEvents, EngagementFact, idOf } from '../../events/domain-events';
 import { SettingsService } from '../settings/settings.service';
+import { VaultDocument, VaultDocumentDoc } from '../document/document.entity';
 import { isDocusignEnabled } from '../docusign/docusign.config';
 
 export interface SignatureInfo {
@@ -74,6 +75,8 @@ export class EngagementService {
     @InjectModel(User.name) private readonly users: Model<User>,
     @InjectModel(EngagementMessage.name)
     private readonly messages: Model<EngagementMessage>,
+    @InjectModel(VaultDocument.name)
+    private readonly vault: Model<VaultDocumentDoc>,
     private readonly support: SupportService,
     private readonly events: DomainEvents,
     private readonly settings: SettingsService,
@@ -504,14 +507,34 @@ export class EngagementService {
     return String(ref);
   }
 
-  async sendMessage(id: string, actor: JwtPayload, text: string) {
+  async sendMessage(
+    id: string,
+    actor: JwtPayload,
+    text = '',
+    attachments: string[] = [],
+  ) {
     const engagement = await this.requireActive(id, actor);
-    if (!text.trim() || text.length > 5000)
+    const body = text.trim();
+    if (!body && !attachments.length)
+      throw new BadRequestException('Write a message or attach a file');
+    if (body.length > 5000)
       throw new BadRequestException('Message must contain 1–5000 characters');
+    if (attachments.length) {
+      // Only files already filed under this engagement can be shared in it.
+      const found = await this.vault.countDocuments({
+        _id: { $in: attachments },
+        engagementId: id,
+      });
+      if (found !== new Set(attachments).size)
+        throw new BadRequestException(
+          'Attachments must be files uploaded to this engagement',
+        );
+    }
     const message = await this.messages.create({
       engagementId: id,
       senderId: actor.id,
-      text: text.trim(),
+      text: body,
+      attachments,
     });
     const fact = this.fact(engagement);
     this.events.emit('engagement.message_sent', {
@@ -523,20 +546,64 @@ export class EngagementService {
           : fact.businessUserId,
       projectTitle: fact.projectTitle,
     });
-    return message;
+    return (await this.withAttachments([message]))[0];
   }
 
+  /**
+   * Messages with their files described as {_id, title, originalName, mime,
+   * size}. Storage keys never leave the server; files download through the
+   * vault endpoint, which re-checks access.
+   */
+  private async withAttachments(
+    messages: Array<{ toObject(): Record<string, unknown> }>,
+  ) {
+    const plain = messages.map((m) => m.toObject());
+    const ids = [
+      ...new Set(
+        plain.flatMap((m) =>
+          ((m.attachments as Types.ObjectId[]) ?? []).map(String),
+        ),
+      ),
+    ];
+    const docs = ids.length
+      ? await this.vault.find({ _id: { $in: ids } }).select('title versions')
+      : [];
+    const byId = new Map(
+      docs.map((doc) => {
+        const latest = doc.versions[doc.versions.length - 1];
+        return [
+          String(doc._id),
+          {
+            _id: doc._id,
+            title: doc.title,
+            originalName: latest?.originalName,
+            mime: latest?.mime,
+            size: latest?.size,
+          },
+        ];
+      }),
+    );
+    return plain.map((m) => ({
+      ...m,
+      attachments: ((m.attachments as Types.ObjectId[]) ?? [])
+        .map((id) => byId.get(String(id)))
+        .filter(Boolean),
+    }));
+  }
+
+  /** 50 messages per page, newest first; pass the oldest id as `before` for earlier ones. */
   async listMessages(id: string, actor: JwtPayload, before?: string) {
     await this.requireActive(id, actor);
     if (before && !Types.ObjectId.isValid(before))
       throw new BadRequestException('Invalid cursor');
-    return this.messages
+    const page = await this.messages
       .find({
         engagementId: id,
         ...(before ? { _id: { $lt: new Types.ObjectId(before) } } : {}),
       })
       .sort({ _id: -1 })
       .limit(50);
+    return this.withAttachments(page);
   }
 
   async inbox(actor: JwtPayload) {

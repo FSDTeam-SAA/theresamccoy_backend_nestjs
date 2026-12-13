@@ -18,6 +18,7 @@ import {
   ReadMessagesDto,
   CreateEngagementDto,
   DeclineEngagementDto,
+  SendEngagementMessageDto,
   SendMessageDto,
   SignEngagementDto,
 } from './dto/create-engagement.dto';
@@ -139,9 +140,9 @@ export class EngagementController {
   send(
     @Param('id') id: string,
     @Req() req: Request,
-    @Body() dto: SendMessageDto,
+    @Body() dto: SendEngagementMessageDto,
   ) {
-    return this.service.sendMessage(id, req.user!, dto.text);
+    return this.service.sendMessage(id, req.user!, dto.text, dto.attachments);
   }
   @Get(':id/messages')
   @UseGuards(AuthGuard('bookkeeper', 'business'))

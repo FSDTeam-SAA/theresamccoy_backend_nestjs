@@ -216,8 +216,16 @@ export class EngagementMessage {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   senderId!: Types.ObjectId;
 
-  @Prop({ required: true, maxlength: 5000 })
+  @Prop({ default: '', maxlength: 5000 })
   text!: string;
+
+  /** Vault documents of this engagement shared in the message (max 5). */
+  @Prop({
+    type: [MongooseSchema.Types.ObjectId],
+    ref: 'VaultDocument',
+    default: [],
+  })
+  attachments!: Types.ObjectId[];
 }
 export const EngagementMessageSchema =
   SchemaFactory.createForClass(EngagementMessage);

@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
   Equals,
   IsArray,
   IsBoolean,
@@ -135,6 +137,28 @@ export class SignEngagementDto {
 }
 export class SendMessageDto {
   @ApiProperty() @IsString() @MinLength(1) @MaxLength(5000) text!: string;
+}
+
+export class SendEngagementMessageDto {
+  @ApiPropertyOptional({
+    description: 'Message text; may be empty when files are attached',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  text?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Vault document ids of files already uploaded to this engagement (POST /documents with engagementId)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @ArrayUnique()
+  @IsMongoId({ each: true })
+  attachments?: string[];
 }
 
 export class ReadMessagesDto {

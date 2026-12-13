@@ -23,6 +23,10 @@ import {
   BookkeeperSchema,
 } from '../bookkeeper/entities/bookkeeper.entity';
 import { User, UserSchema } from '../user/entities/user.entity';
+import {
+  VaultDocument,
+  VaultDocumentSchema,
+} from '../document/document.entity';
 @Module({
   imports: [
     SupportModule,
@@ -34,6 +38,7 @@ import { User, UserSchema } from '../user/entities/user.entity';
       { name: Businesswoner.name, schema: BusinesswonerSchema },
       { name: Bookkeeper.name, schema: BookkeeperSchema },
       { name: User.name, schema: UserSchema },
+      { name: VaultDocument.name, schema: VaultDocumentSchema },
     ]),
   ],
   controllers: [EngagementController],
