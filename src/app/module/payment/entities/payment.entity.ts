@@ -29,3 +29,6 @@ export class Payment {
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
+// Webhook lookups by intent id; "my payments" lists.
+PaymentSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });
+PaymentSchema.index({ user: 1, createdAt: -1 });

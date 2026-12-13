@@ -19,3 +19,4 @@ export class Subscribe {
 }
 
 export const SubscribeSchema = SchemaFactory.createForClass(Subscribe);
+SubscribeSchema.index({ user: 1 });

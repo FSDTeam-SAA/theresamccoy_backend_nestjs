@@ -55,3 +55,7 @@ export class MeetingSchedule {
 
 export const MeetingScheduleSchema =
   SchemaFactory.createForClass(MeetingSchedule);
+// Reminder scheduler: scheduled meetings by date prefix; participant lists.
+MeetingScheduleSchema.index({ status: 1, date: 1 });
+MeetingScheduleSchema.index({ businessId: 1, createdAt: -1 });
+MeetingScheduleSchema.index({ bookkeeperId: 1, createdAt: -1 });

@@ -19,3 +19,4 @@ export class Contact {
 }
 
 export const ContactSchema = SchemaFactory.createForClass(Contact);
+ContactSchema.index({ createdAt: -1 });

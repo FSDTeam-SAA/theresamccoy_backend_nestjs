@@ -169,6 +169,11 @@ export class Engagement {
   declineReason?: string;
 }
 export const EngagementSchema = SchemaFactory.createForClass(Engagement);
+// Participant lists ($or on either side) and the reminder scheduler's status scans.
+EngagementSchema.index({ businessId: 1, createdAt: -1 });
+EngagementSchema.index({ bookkeeperId: 1, createdAt: -1 });
+EngagementSchema.index({ status: 1, updatedAt: 1 });
+EngagementSchema.index({ status: 1, businessSignedAt: 1 });
 @Schema({ timestamps: true })
 export class EngagementMessage {
   @Prop({ type: Date }) readAt?: Date;
