@@ -229,7 +229,7 @@ export class PaymentService {
   async myHistory(userId: string) {
     return this.paymentModel
       .find({ user: userId })
-      .populate('subscribe', 'name price')
+      .populate('subscribe', 'planName price durationDays')
       .sort({ createdAt: -1 })
       .limit(100);
   }
