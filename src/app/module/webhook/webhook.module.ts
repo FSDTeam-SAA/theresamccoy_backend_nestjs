@@ -1,4 +1,5 @@
 import { EngagementModule } from '../engagement/engagement.module';
+import { CourseModule } from '../course/course.module';
 import { Module } from '@nestjs/common';
 import { WebhookService } from './webhook.service';
 import { WebhookController } from './webhook.controller';
@@ -13,6 +14,7 @@ import {
 @Module({
   imports: [
     EngagementModule,
+    CourseModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: Payment.name, schema: PaymentSchema },

@@ -23,6 +23,9 @@ import {
   Certificate,
   CertificateSchema,
 } from '../certificate/entities/certificate.entity';
+import { Payment, PaymentSchema } from '../payment/entities/payment.entity';
+import { User, UserSchema } from '../user/entities/user.entity';
+import { CoursePaymentService } from './course-payment.service';
 
 @Module({
   imports: [
@@ -35,6 +38,8 @@ import {
       { name: CourseProgress.name, schema: CourseProgressSchema },
       { name: CourseEnrollment.name, schema: CourseEnrollmentSchema },
       { name: Certificate.name, schema: CertificateSchema },
+      { name: Payment.name, schema: PaymentSchema },
+      { name: User.name, schema: UserSchema },
       {
         name: AssignmentSubmission.name,
         schema: AssignmentSubmissionSchema,
@@ -43,7 +48,7 @@ import {
     ]),
   ],
   controllers: [CourseController],
-  providers: [CourseService],
-  exports: [CourseService],
+  providers: [CourseService, CoursePaymentService],
+  exports: [CourseService, CoursePaymentService],
 })
 export class CourseModule {}

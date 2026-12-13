@@ -6,6 +6,7 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import buildWhereConditions from 'src/app/helpers/buildWhereConditions';
+import { resolveLessonContent } from './lesson-content';
 import { fileUpload } from 'src/app/helpers/fileUploder';
 import paginationHelper, { IOptions } from 'src/app/helpers/pagenation';
 import { IFilterParams } from 'src/app/helpers/pick';
@@ -212,7 +213,7 @@ export class CourseService {
     this.ensurePublished(course);
     if (course.price > 0)
       throw new HttpException(
-        'Paid course enrollment requires a verified course payment; checkout is not configured',
+        'This is a paid course: pay first with POST /course/:courseId/checkout',
         409,
       );
     const enrolled = await this.enrollmentModel.findOne({ userId, courseId });
@@ -366,9 +367,17 @@ export class CourseService {
       addLessonDto.thumbnail = thumbnailUrl.url;
     }
 
+    const {
+      videoUrl: _videoUrl,
+      resources: _resources,
+      ...rest
+    } = addLessonDto;
+    void _videoUrl;
+    void _resources;
     const newLesson = {
       _id: new Types.ObjectId(),
-      ...addLessonDto,
+      ...rest,
+      ...resolveLessonContent(addLessonDto),
       quizzes: [],
     };
 
@@ -389,7 +398,13 @@ export class CourseService {
   ) {
     const course = await this.getCourseDocument(courseId);
     const lesson = this.findLesson(course, lessonId);
-    const updateData = { ...dto };
+    const { videoUrl: _videoUrl, resources: _resources, ...fields } = dto;
+    void _videoUrl;
+    void _resources;
+    const updateData: Record<string, unknown> = {
+      ...fields,
+      ...resolveLessonContent(dto),
+    };
     if (videoFile) {
       updateData.video = (await fileUpload.uploadToS3(videoFile)).url;
     }

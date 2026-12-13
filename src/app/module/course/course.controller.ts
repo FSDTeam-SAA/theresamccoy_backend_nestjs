@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-call */
 import { ReviewAssignmentDto } from './dto/review-assignment.dto';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
 import pick from '../../helpers/pick';
@@ -39,6 +38,7 @@ import type { IFilterParams } from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
 import { MultipartJsonInterceptor } from 'src/app/utils/multipart-json.interceptor';
 import { CourseService } from './course.service';
+import { CoursePaymentService } from './course-payment.service';
 import {
   AddLessonDto,
   AddModuleDto,
@@ -55,7 +55,10 @@ import {
 @ApiTags('Course')
 @Controller('course')
 export class CourseController {
-  constructor(private readonly courseService: CourseService) {}
+  constructor(
+    private readonly courseService: CourseService,
+    private readonly coursePayments: CoursePaymentService,
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -292,6 +295,19 @@ export class CourseController {
   async enrollCourse(@Req() req: Request, @Param('courseId') courseId: string) {
     const data = await this.courseService.enrollCourse(req.user!.id, courseId);
     return { message: 'Course enrolled successfully', data };
+  }
+
+  @Post(':courseId/checkout')
+  @ApiOperation({
+    summary:
+      'Start paying for a paid course: returns a Stripe client secret. Enrolment happens when Stripe confirms the payment.',
+  })
+  @ApiBearerAuth('access-token')
+  @UseGuards(AuthGuard('bookkeeper'))
+  @HttpCode(HttpStatus.OK)
+  async checkout(@Req() req: Request, @Param('courseId') courseId: string) {
+    const data = await this.coursePayments.checkout(req.user!.id, courseId);
+    return { message: 'Checkout started', data };
   }
 
   @Patch(':courseId/module/:moduleId')

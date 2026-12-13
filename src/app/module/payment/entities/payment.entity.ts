@@ -11,6 +11,10 @@ export class Payment {
   @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Subscribe' })
   subscribe!: Types.ObjectId;
 
+  /** Set for course purchases (paymentType "course"). */
+  @Prop({ type: mongoose.Schema.Types.ObjectId, ref: 'Course' })
+  course?: Types.ObjectId;
+
   @Prop()
   amount!: number;
 

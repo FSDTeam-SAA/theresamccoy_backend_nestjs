@@ -1,4 +1,5 @@
 import { EngagementService } from '../engagement/engagement.service';
+import { CoursePaymentService } from '../course/course-payment.service';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import config from 'src/app/config';
@@ -19,6 +20,7 @@ export class WebhookService {
 
   constructor(
     private readonly engagements: EngagementService,
+    private readonly coursePayments: CoursePaymentService,
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
 
@@ -81,6 +83,10 @@ export class WebhookService {
 
     if (intent.metadata?.paymentType === 'platform_fee') {
       await this.engagements.confirmPayment(intent);
+      return res.json({ received: true });
+    }
+    if (intent.metadata?.paymentType === 'course') {
+      await this.coursePayments.confirmPayment(intent);
       return res.json({ received: true });
     }
     const payment = await this.paymentModel.findOne({
