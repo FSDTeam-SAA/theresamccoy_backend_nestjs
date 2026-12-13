@@ -14,12 +14,14 @@ import {
   QuizAttempt,
   QuizAttemptSchema,
 } from '../course/entities/course.entity';
+import { TrackModule } from '../track/track.module';
 import { CertificateController } from './certificate.controller';
 import { CertificateService } from './certificate.service';
 import { Certificate, CertificateSchema } from './entities/certificate.entity';
 
 @Module({
   imports: [
+    TrackModule,
     MongooseModule.forFeature([
       { name: Certificate.name, schema: CertificateSchema },
       { name: Bookkeeper.name, schema: BookkeeperSchema },

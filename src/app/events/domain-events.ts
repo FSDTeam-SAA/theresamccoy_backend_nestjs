@@ -91,6 +91,12 @@ export interface DomainEventMap {
     /** Months certificates for this course stay valid; 0 or unset = never expire. */
     validityMonths?: number;
   };
+  'track.completed': {
+    userId: string;
+    trackId: string;
+    trackName: string;
+    certificateID: string;
+  };
   'certificate.issued': {
     userId: string;
     certificateId: string;

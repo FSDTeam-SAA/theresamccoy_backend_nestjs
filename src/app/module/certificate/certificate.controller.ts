@@ -27,13 +27,17 @@ import { fileUpload } from 'src/app/helpers/fileUploder';
 import pick from 'src/app/helpers/pick';
 import AuthGuard from 'src/app/middlewares/auth.guard';
 import { CertificateService } from './certificate.service';
+import { TrackService } from '../track/track.service';
 import { CreateCertificateDto } from './dto/create-certificate.dto';
 import { UpdateCertificateDto } from './dto/update-certificate.dto';
 
 @ApiTags('certificate')
 @Controller('certificate')
 export class CertificateController {
-  constructor(private readonly certificateService: CertificateService) {}
+  constructor(
+    private readonly trackService: TrackService,
+    private readonly certificateService: CertificateService,
+  ) {}
 
   @Post()
   @ApiOperation({ summary: 'Create a certificate' })
@@ -82,10 +86,12 @@ export class CertificateController {
   @Get('verify/:certificateID')
   @ApiOperation({ summary: 'Public: verify a certificate by its ID' })
   async verify(@Param('certificateID') certificateID: string) {
-    return {
-      message: 'Certificate verification result',
-      data: await this.certificateService.verify(certificateID),
-    };
+    const certificate = await this.certificateService.verify(certificateID);
+    // Track credentials (TBM-TRK-…) live in their own collection.
+    const data = certificate.valid
+      ? certificate
+      : await this.trackService.verify(certificateID);
+    return { message: 'Certificate verification result', data };
   }
 
   @Post(':id/renew')

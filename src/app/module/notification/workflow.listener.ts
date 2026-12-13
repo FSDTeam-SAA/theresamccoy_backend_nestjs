@@ -196,6 +196,23 @@ export class WorkflowListener {
     );
   }
 
+  @OnEvent('track.completed', { async: true })
+  onTrackCompleted(e: DomainEventMap['track.completed']) {
+    return this.safely('track.completed', () =>
+      this.notifications.notify(
+        [e.userId],
+        {
+          type: 'track.completed',
+          title: `You completed the ${e.trackName} track`,
+          body: `Your credential ID is ${e.certificateID}.`,
+          link: LINKS.bookkeeper.certificates,
+          data: { certificateID: e.certificateID },
+        },
+        { email: true },
+      ),
+    );
+  }
+
   @OnEvent('certificate.issued', { async: true })
   onCertificateIssued(e: DomainEventMap['certificate.issued']) {
     return this.safely('certificate.issued', () =>
