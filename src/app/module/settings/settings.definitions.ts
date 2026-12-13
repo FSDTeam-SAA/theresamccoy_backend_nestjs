@@ -36,6 +36,37 @@ export const SETTING_DEFINITIONS = [
     max: 100,
     unit: '%',
   },
+  {
+    key: 'assessmentMaxAttempts',
+    label: 'Assessment attempts',
+    description:
+      'How many times a bookkeeper may take the same assessment (first try included). An approved attempt ends retakes.',
+    type: 'number',
+    default: 3,
+    min: 1,
+    max: 10,
+  },
+  {
+    key: 'assessmentRetakeCooldownDays',
+    label: 'Retake waiting period',
+    description:
+      'Days a bookkeeper must wait after submitting an assessment before retaking it.',
+    type: 'number',
+    default: 7,
+    min: 0,
+    max: 90,
+    unit: 'days',
+  },
+  {
+    key: 'assessmentIntegrityFlagThreshold',
+    label: 'Integrity flag threshold',
+    description:
+      'Number of integrity events (leaving the tab, pasting, exiting full screen…) that flags an attempt for admin attention.',
+    type: 'number',
+    default: 5,
+    min: 1,
+    max: 100,
+  },
 ] as const satisfies readonly SettingDefinition[];
 
 export type SettingKey = (typeof SETTING_DEFINITIONS)[number]['key'];

@@ -1,4 +1,4 @@
-import { IsMongoId, Min, Max } from 'class-validator';
+import { ArrayMaxSize, IsMongoId, MaxLength, Min, Max } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import { Type } from 'class-transformer';
@@ -69,6 +69,29 @@ export class SubQuestionDto {
   @Type(() => QuestionOptionDto)
   @IsOptional()
   options?: QuestionOptionDto[];
+
+  @ApiPropertyOptional({
+    description:
+      'Answer key: the value of the correct option (select/radio). Hidden from candidates.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  correctOption?: string | null;
+}
+
+export class RubricCriterionDto {
+  @ApiProperty({ example: 'Identifies the timing differences' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  criterion!: string;
+
+  @ApiProperty({ example: 4, minimum: 1, maximum: 100 })
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  maxPoints!: number;
 }
 
 export class TableColumnDto {
@@ -256,6 +279,33 @@ export class QuestionDto {
   results?: TableResultDto[];
 
   @ApiPropertyOptional({
+    description:
+      'Answer key for select/radio: the value of the correct option. Hidden from candidates.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  correctOption?: string | null;
+
+  @ApiPropertyOptional({ example: 1, minimum: 0, maximum: 100 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  points?: number;
+
+  @ApiPropertyOptional({
+    type: [RubricCriterionDto],
+    description: 'Marking criteria for case_study and practical questions.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => RubricCriterionDto)
+  rubric?: RubricCriterionDto[];
+
+  @ApiPropertyOptional({
     example: 1,
   })
   @IsNumber()
@@ -302,13 +352,34 @@ export class CreateApplicationFormDto {
     example: 45,
     minimum: 1,
     maximum: 480,
-    description: 'Estimated assessment duration (not an enforced exam timer)',
+    description:
+      'Assessment duration. Enforced by the server from the attempt start when timed is true.',
   })
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(480)
   durationMinutes?: number;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Enforce durationMinutes as a server-side time limit.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  timed?: boolean;
+
+  @ApiPropertyOptional({
+    example: 70,
+    minimum: 0,
+    maximum: 100,
+    description: 'Industry-standard score results are compared against.',
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  benchmarkScore?: number;
   @ApiPropertyOptional({
     description:
       'User must have an approved submission to this form before starting this assessment',

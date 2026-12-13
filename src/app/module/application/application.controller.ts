@@ -16,6 +16,11 @@ import AuthGuard from 'src/app/middlewares/auth.guard';
 import { ApplicationFormService } from './application-form.service';
 import { ApplicationSubmissionService } from './application-submission.service';
 import { CreateSubmissionDto } from './dto/user/create-submission.dto';
+import {
+  RecordIntegrityDto,
+  StartAssessmentDto,
+} from './dto/user/assessment-attempt.dto';
+import { toCandidateForm } from './assessment-scoring';
 
 @ApiTags('Application')
 @ApiBearerAuth('access-token')
@@ -60,13 +65,47 @@ export class ApplicationController {
     summary: 'Get published application form',
   })
   async getForm(@Req() req: Request, @Param('formId') formId: string) {
-    const data = await this.formService.getPublishedForm(formId, req.user!.id);
+    const form = await this.formService.getPublishedForm(formId, req.user!.id);
 
     return {
       success: true,
       message: 'Application form retrieved successfully',
-      data,
+      // Answer keys stay on the server.
+      data: toCandidateForm(form),
     };
+  }
+
+  /**
+   * Starts or resumes an attempt; the server sets the start time and, for
+   * timed forms, the deadline.
+   */
+  @Post('start')
+  @ApiOperation({
+    summary: 'Start (or resume) an assessment attempt; starts the timer',
+  })
+  @HttpCode(HttpStatus.OK)
+  async start(@Req() req: Request, @Body() dto: StartAssessmentDto) {
+    const data = await this.submissionService.start(req.user!.id, dto.formId);
+    return { success: true, message: 'Assessment started', data };
+  }
+
+  @Post(':submissionId/integrity')
+  @ApiOperation({
+    summary:
+      'Record browser integrity events (tab hidden, paste, full-screen exit…) for my running attempt',
+  })
+  @HttpCode(HttpStatus.OK)
+  async integrity(
+    @Req() req: Request,
+    @Param('submissionId') submissionId: string,
+    @Body() dto: RecordIntegrityDto,
+  ) {
+    const data = await this.submissionService.recordIntegrity(
+      req.user!.id,
+      submissionId,
+      dto.events,
+    );
+    return { success: true, message: 'Integrity events recorded', data };
   }
 
   /**

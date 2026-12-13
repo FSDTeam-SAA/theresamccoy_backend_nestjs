@@ -13,6 +13,30 @@ export enum SubmissionStatus {
   REJECTED = 'rejected',
 }
 
+export const INTEGRITY_EVENT_TYPES = [
+  'tab_hidden',
+  'window_blur',
+  'copy',
+  'paste',
+  'context_menu',
+  'fullscreen_exit',
+  'devtools_open',
+] as const;
+export type IntegrityEventType = (typeof INTEGRITY_EVENT_TYPES)[number];
+
+/** Browser signals recorded while a candidate takes an assessment. */
+@Schema({ _id: false })
+export class IntegrityEvent {
+  @Prop({ type: String, enum: INTEGRITY_EVENT_TYPES, required: true })
+  type!: IntegrityEventType;
+
+  @Prop({ type: Date, required: true })
+  at!: Date;
+}
+
+export const IntegrityEventSchema =
+  SchemaFactory.createForClass(IntegrityEvent);
+
 /**
  * =========================================
  * Sub Question Answer
@@ -218,6 +242,36 @@ export class ApplicationSubmission {
     default: '',
   })
   adminNote!: string;
+
+  /** 1 for the first attempt at this form, 2 for the first retake, … */
+  @Prop({ type: Number, default: 1 })
+  attempt!: number;
+
+  /** Set by the server when the attempt starts; the timer runs from here. */
+  @Prop({ type: Date, default: null })
+  startedAt!: Date | null;
+
+  /** startedAt + the form's duration, for timed forms only. */
+  @Prop({ type: Date, default: null, index: true })
+  deadlineAt!: Date | null;
+
+  /** Submitted by the server because the time ran out. */
+  @Prop({ type: Boolean, default: false })
+  autoSubmitted!: boolean;
+
+  @Prop({ type: [IntegrityEventSchema], default: [] })
+  integrityEvents!: IntegrityEvent[];
+
+  /** Integrity events reached the admin-set threshold. */
+  @Prop({ type: Boolean, default: false })
+  integrityFlagged!: boolean;
+
+  /**
+   * scored: AI and code scoring finished. pending: the AI was unavailable, the
+   * score covers keyed questions only, and an admin can re-run the evaluation.
+   */
+  @Prop({ type: String, enum: ['scored', 'pending'], default: 'scored' })
+  scoringStatus!: 'scored' | 'pending';
 }
 
 export const ApplicationSubmissionSchema = SchemaFactory.createForClass(

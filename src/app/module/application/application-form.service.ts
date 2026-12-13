@@ -19,6 +19,7 @@ import {
 import { CreateApplicationFormDto } from './dto/admin/create-application-form.dto';
 
 import { UpdateApplicationFormDto } from './dto/admin/update-application-form.dto';
+import { validateAssessmentForm } from './assessment-scoring';
 
 @Injectable()
 export class ApplicationFormService {
@@ -56,6 +57,7 @@ export class ApplicationFormService {
   }
   async create(dto: CreateApplicationFormDto) {
     await this.validatePrerequisite(dto.prerequisiteFormId);
+    validateAssessmentForm(dto);
     return this.applicationFormModel.create(dto);
   }
 
@@ -159,6 +161,7 @@ export class ApplicationFormService {
    */
   async update(id: string, dto: UpdateApplicationFormDto) {
     await this.validatePrerequisite(dto.prerequisiteFormId, id);
+    if (dto.sections) validateAssessmentForm(dto);
     const form = await this.applicationFormModel.findByIdAndUpdate(
       id,
       {

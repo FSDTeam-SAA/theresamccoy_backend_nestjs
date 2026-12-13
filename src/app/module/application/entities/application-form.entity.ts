@@ -12,7 +12,17 @@ export enum QuestionType {
   CHECKBOX = 'checkbox',
   SUB_QUESTION = 'sub_question',
   TABLE = 'table',
+  /** Long written answer to a scenario, marked against a rubric. */
+  CASE_STUDY = 'case_study',
+  /** Hands-on task answered in writing, marked against a rubric. */
+  PRACTICAL = 'practical',
 }
+
+/** Types marked against an author rubric (AI-assisted, admin can override). */
+export const RUBRIC_TYPES: readonly QuestionType[] = [
+  QuestionType.CASE_STUDY,
+  QuestionType.PRACTICAL,
+];
 
 export enum FormStatus {
   DRAFT = 'draft',
@@ -80,9 +90,31 @@ export class SubQuestion {
     default: [],
   })
   options!: QuestionOption[];
+
+  /** Answer key: the `value` of the correct option. Never sent to candidates. */
+  @Prop({ type: String, default: null })
+  correctOption?: string | null;
 }
 
 export const SubQuestionSchema = SchemaFactory.createForClass(SubQuestion);
+
+/**
+ * =========================================
+ * Rubric criterion (case study / practical)
+ * =========================================
+ */
+
+@Schema({ _id: false })
+export class RubricCriterion {
+  @Prop({ required: true, maxlength: 300 })
+  criterion!: string;
+
+  @Prop({ required: true, min: 1, max: 100 })
+  maxPoints!: number;
+}
+
+export const RubricCriterionSchema =
+  SchemaFactory.createForClass(RubricCriterion);
 
 /**
  * =========================================
@@ -262,6 +294,18 @@ export class Question {
   })
   results!: TableResult[];
 
+  /** Answer key for select/radio: the `value` of the correct option. Never sent to candidates. */
+  @Prop({ type: String, default: null })
+  correctOption?: string | null;
+
+  /** Weight of a keyed/choice question in the overall score. */
+  @Prop({ default: 1, min: 0, max: 100 })
+  points!: number;
+
+  /** Marking criteria for case-study and practical questions. */
+  @Prop({ type: [RubricCriterionSchema], default: [] })
+  rubric!: RubricCriterion[];
+
   @Prop({ default: 0 })
   order!: number;
 }
@@ -309,6 +353,10 @@ export const SectionSchema = SchemaFactory.createForClass(Section);
 })
 export class ApplicationForm {
   @Prop({ min: 1, max: 480, default: 45 }) durationMinutes!: number;
+  /** When true, durationMinutes is enforced by the server from the attempt's start. */
+  @Prop({ default: false }) timed!: boolean;
+  /** Industry-standard score (0–100) the result is compared against. */
+  @Prop({ min: 0, max: 100, default: 70 }) benchmarkScore!: number;
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ApplicationForm' })
   prerequisiteFormId?: Types.ObjectId;
   @Prop({ required: true })

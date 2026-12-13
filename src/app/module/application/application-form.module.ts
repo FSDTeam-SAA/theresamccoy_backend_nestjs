@@ -24,6 +24,7 @@ import { AdminApplicationFormController } from './admin-application-form.control
 
 import { ApplicationController } from './application.controller';
 import { AdminApplicationSubmissionController } from './admin-application-submission.controller';
+import { AssessmentScheduler } from './assessment.scheduler';
 
 @Module({
   imports: [
@@ -50,7 +51,11 @@ import { AdminApplicationSubmissionController } from './admin-application-submis
     ApplicationController,
   ],
 
-  providers: [ApplicationFormService, ApplicationSubmissionService],
+  providers: [
+    ApplicationFormService,
+    ApplicationSubmissionService,
+    AssessmentScheduler,
+  ],
 
   exports: [ApplicationFormService, ApplicationSubmissionService],
 })
