@@ -1,6 +1,6 @@
 # ADR-0005: Real-time messaging over a Socket.IO gateway driven by domain events
 
-**Status:** Accepted
+**Status:** Accepted (implemented)
 **Date:** 2026-12-13
 **Deciders:** Project owner
 
@@ -13,12 +13,13 @@ Video calls stay as manually entered meeting links, by the owner's decision.
 ## Decision
 - A Socket.IO gateway (`@nestjs/websockets` + `@nestjs/platform-socket.io`, versions pinned to ones that build in
   this CommonJS project). Clients connect with their access-token JWT in the handshake.
-- Rooms: `user:<id>` (notifications), `engagement:<id>` (participants only, checked on join), `support:<userId>`
-  (that user + admins).
+- Rooms: only `user:<id>` and, for admins, `admins`. Events are addressed by user from domain events, so there
+  are no client-chosen rooms to authorise.
 - The gateway only **listens to existing domain events** and pushes them. Writes still go through the REST endpoints,
   so validation, authorisation and persistence stay in one place.
-- Attachments: a message carries `attachments: documentId[]`, uploaded through the document vault (private S3,
-  participant access). Downloads stay API-streamed.
+- Attachments: an engagement message carries `attachments: documentId[]` (max 5) of files already uploaded to that
+  engagement through the document vault. Downloads stay API-streamed and re-check access. Platform Support threads
+  stay text-only for now (vault access is per engagement or owner, which does not fit admin-to-user files).
 - History: cursor pagination with `before=<messageId>`.
 - Frontends keep polling as a slow fallback when the socket is disconnected.
 
@@ -52,3 +53,8 @@ Socket.IO's reconnection and fallback transports suit users on unreliable connec
 1. [ ] Gateway with JWT handshake, room authorisation and event listeners + tests.
 2. [ ] Message attachments via the vault; cursor pagination.
 3. [ ] Shared `lib/socket.ts` in the bookkeeper, owner and admin apps; polling fallback.
+
+## Implementation notes
+- Pushes are signals (`notification`, `message`, `support`, `engagement`); clients refetch over REST.
+- The socket closes when the access token expires; clients reconnect with a fresh token. At most 10 sockets per user.
+- Verified with a real Socket.IO client in `realtime.spec.ts`.
