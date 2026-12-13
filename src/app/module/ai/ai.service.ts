@@ -21,6 +21,7 @@ export class AiService {
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
+        ...(config.ai.apiKey ? { 'X-Internal-Key': config.ai.apiKey } : {}),
       },
     });
   }

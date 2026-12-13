@@ -278,4 +278,32 @@ describe('AI payload mapper & service', () => {
       ).rejects.toMatchObject({ status: 502 });
     });
   });
+
+  describe('service-to-service auth', () => {
+    const headersOf = (service: AiService) =>
+      (
+        service as unknown as {
+          http: { defaults: { headers: Record<string, unknown> } };
+        }
+      ).http.defaults.headers;
+
+    it('sends X-Internal-Key when AI_SERVICE_API_KEY is configured', () => {
+      jest.isolateModules(() => {
+        process.env.AI_SERVICE_API_KEY = 'shared-secret';
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { AiService: Fresh } = require('./ai.service');
+        expect(headersOf(new Fresh())['X-Internal-Key']).toBe('shared-secret');
+      });
+      delete process.env.AI_SERVICE_API_KEY;
+    });
+
+    it('omits the header when no key is configured', () => {
+      jest.isolateModules(() => {
+        delete process.env.AI_SERVICE_API_KEY;
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { AiService: Fresh } = require('./ai.service');
+        expect(headersOf(new Fresh())['X-Internal-Key']).toBeUndefined();
+      });
+    });
+  });
 });

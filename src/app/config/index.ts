@@ -100,5 +100,7 @@ export default {
       process.env.AI_SERVICE_URL || 'https://ai.bookkeepersmarketplace.store'
     ).replace(/\/+$/, ''),
     timeoutMs: toNumber(process.env.AI_SERVICE_TIMEOUT_MS, 45000),
+    // Shared secret sent as X-Internal-Key; must equal the AI service's INTERNAL_API_KEY.
+    apiKey: process.env.AI_SERVICE_API_KEY || '',
   },
 };
