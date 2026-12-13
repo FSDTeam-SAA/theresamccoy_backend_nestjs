@@ -3,6 +3,7 @@ import type { OpenAPIObject } from '@nestjs/swagger';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import config from '../config';
 import { PAGE_SLUGS } from '../module/content/content.entity';
+import { documentAllResponses } from './responses';
 import {
   swaggerOnComplete,
   swaggerRequestInterceptor,
@@ -57,6 +58,7 @@ export function createApiDocument(app: INestApplication): OpenAPIObject {
       if (path === '/api/v1/auth/refresh') operation.security = [];
     }
   }
+  documentAllResponses(document);
   // Swagger UI cannot reliably encode arrays of nested multipart objects: show JSON text inputs.
   const request =
     document.paths['/api/v1/bookkeeper/profile/me']?.patch?.requestBody;
