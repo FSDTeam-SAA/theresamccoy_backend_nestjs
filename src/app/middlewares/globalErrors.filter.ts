@@ -53,6 +53,14 @@ export interface TErrorResponse {
   stack?: string | null;
 }
 
+/**
+ * Mongoose bundles its own copy of the `mongodb` driver, so `instanceof MongoError` against the top-level
+ * package is false for errors thrown by queries. Recognise driver errors by name instead.
+ */
+function isMongoDriverError(err: unknown): err is MongoError {
+  return err instanceof Error && /^Mongo[A-Za-z]*Error$/.test(err.name);
+}
+
 @Catch()
 export class GlobalExceptionFilter<T> implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
@@ -65,11 +73,6 @@ export class GlobalExceptionFilter<T> implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const response = ctx.getResponse<Response>();
     const isDev = config.env === 'development';
-
-    this.logger.error(
-      `[${request.method}] ${request.url}`,
-      err instanceof Error ? err.stack : String(err),
-    );
 
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Something went wrong!';
@@ -138,8 +141,18 @@ export class GlobalExceptionFilter<T> implements ExceptionFilter {
     }
 
     // 8  MongoDB Duplicate Key
-    else if (err instanceof MongoError && (err as any).code === 11000) {
+    else if (isMongoDriverError(err) && err.code === 11000) {
       ({ statusCode, message, errorSources } = handleDuplicateKeyError(err));
+    }
+
+    // 8b A search value with a NUL byte: MongoDB refuses to build the regex. Bad input, not a server fault.
+    else if (
+      isMongoDriverError(err) &&
+      /embedded null byte/i.test(err.message)
+    ) {
+      statusCode = HttpStatus.BAD_REQUEST;
+      message = 'Search text contains an invalid character';
+      errorSources = [{ path: '', message }];
     }
 
     // 9 JWT Errors
@@ -173,6 +186,15 @@ export class GlobalExceptionFilter<T> implements ExceptionFilter {
       // Unclassified errors are 500s; only echo internals in development.
       message = err.message;
       errorSources = [{ path: '', message: err.message }];
+    }
+
+    // Client errors are routine (expired tokens, bad ids, scanners): one line, no stack, so real
+    // failures are not buried. Server errors keep the full stack.
+    const where = `[${request.method}] ${request.url}`;
+    if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      this.logger.error(where, err instanceof Error ? err.stack : String(err));
+    } else {
+      this.logger.warn(`${where} ${statusCode} ${message}`);
     }
 
     const thrown =
